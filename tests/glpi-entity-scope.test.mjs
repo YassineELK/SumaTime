@@ -16,7 +16,7 @@ source.close();
 const { sqlite } = await import('../db/raw.ts');
 const db = sqlite();
 for (const [id, entity] of [['root', 0], ['salarypay', 2], ['other', 9]]) db.prepare('UPDATE clients SET glpi_entity_id=? WHERE id=?').run(entity, id);
-const { glpiTickets, saveGlpiToken, validateGlpiTicketSelection } = await import('../lib/glpi.ts');
+const { glpiTickets, historicalGlpiTitles, saveGlpiToken, validateGlpiTicketSelection } = await import('../lib/glpi.ts');
 const config = { api: process.env.GLPI_API_URL, web: 'http://127.0.0.1:8799', appToken: '' };
 saveGlpiToken('alice', config, 'alice-scope-token');
 saveGlpiToken('bob', config, 'bob-scope-token');
@@ -27,7 +27,10 @@ const tickets = [
   { id: 1143, name: 'Other client ticket', status: 2, entities_id: 9 },
 ];
 const sessions = new Map(), calls = [];
-let sequence = 0, scopeFailure;
+const selfService = { id: 1, name: 'Self-Service', entities: [{ id: 0, is_recursive: 0 }] };
+const technician = { id: '6', name: 'Technicien', entities: [{ id: 0, is_recursive: '1' }] };
+const administrator = { id: 4, name: 'Admin', entities: [{ id: 9, is_recursive: 0 }] };
+let sequence = 0, scopeFailure, profileFailure, bobProfiles = [administrator, technician];
 globalThis.fetch = async (input, init = {}) => {
   const url = new URL(String(input)), path = url.pathname.replace('/apirest.php/', '');
   const payload = init.body ? JSON.parse(init.body) : undefined;
@@ -36,22 +39,37 @@ globalThis.fetch = async (input, init = {}) => {
   if (path === 'initSession') {
     const alice = init.headers.Authorization === 'user_token alice-scope-token';
     const session = `session-${++sequence}`;
-    // Reproduce a nonrecursive root default despite an additional Salarypay grant.
-    sessions.set(session, { permitted: alice ? [0, 2] : [9], active: alice ? [0] : [9] });
+    sessions.set(session, { alice, profile: alice ? selfService : bobProfiles[0], active: alice ? [0] : [9] });
     return reply({ session_token: session });
   }
   const key = init.headers['Session-Token'], state = sessions.get(key);
   assert(state, 'a personal API session is required');
   if (path === 'killSession') { sessions.delete(key); return reply(true); }
+  if (path === 'getMyProfiles') {
+    const myprofiles = state.alice ? [selfService, technician] : bobProfiles;
+    return reply({ myprofiles });
+  }
+  if (path === 'getActiveProfile') {
+    return reply({ active_profile: { ...state.profile, interface: state.profile === selfService ? 'helpdesk' : 'central' } });
+  }
+  if (path === 'changeActiveProfile') {
+    assert(state.alice, 'a default central profile must stay active');
+    assert.deepEqual(payload, { profiles_id: 6 });
+    if (profileFailure !== undefined) return reply(profileFailure);
+    state.profile = technician;
+    state.active = [0];
+    return reply(true);
+  }
   if (path === 'changeActiveEntities') {
     assert.deepEqual(payload, { is_recursive: true }, 'omit entities_id: an explicit all is converted to root by GLPI');
     if (scopeFailure === 'http') return reply(['ERROR'], 503);
     if (scopeFailure !== undefined) return reply(scopeFailure);
-    state.active = [...state.permitted]; return reply(true);
+    state.active = state.alice && state.profile === technician ? [0, 2] : state.active;
+    return reply(true);
   }
   if (path === 'listSearchOptions/Ticket') return reply({ 2: { table: 'glpi_tickets', field: 'id' }, 1: { table: 'glpi_tickets', field: 'name' }, 12: { table: 'glpi_tickets', field: 'status' } });
   if (path === 'search/Ticket') {
-    let found = tickets.filter(ticket => state.active.includes(ticket.entities_id));
+    let found = state.profile === selfService ? [] : tickets.filter(ticket => state.active.includes(ticket.entities_id));
     for (let i = 0; i < 2; i++) {
       const field = url.searchParams.get(`criteria[${i}][field]`), type = url.searchParams.get(`criteria[${i}][searchtype]`), value = url.searchParams.get(`criteria[${i}][value]`);
       if (field === '2') found = found.filter(ticket => String(ticket.id).startsWith(value.replace(/^\^/, '')));
@@ -59,6 +77,7 @@ globalThis.fetch = async (input, init = {}) => {
     }
     found.sort((a, b) => b.id - a.id);
     const offset = Number(url.searchParams.get('range').split('-')[0]);
+    if (!found.length) return reply({ totalcount: 0, count: 0 });
     return reply({ totalcount: found.length, data: found.slice(offset, offset + 10).map(ticket => ({ 'Ticket.id': ticket.id })) });
   }
   if (path.startsWith('Ticket/')) {
@@ -69,18 +88,20 @@ globalThis.fetch = async (input, init = {}) => {
 };
 function clean() {
   assert.equal(sessions.size, 0, 'every transient API session is closed');
-  assert(calls.every(call => call.method === 'GET' || call.path === 'changeActiveEntities'), 'no provider data write or profile escalation');
+  assert(calls.every(call => call.method === 'GET' || ['changeActiveEntities', 'changeActiveProfile'].includes(call.path)), 'only temporary session settings may change');
 }
 
-test('root and child tickets are searched together using only the personal profile grants', async () => {
+test('a recursive Technician assignment replaces Self-Service for ticket search and keeps the personal entity scope', async () => {
   const result = await glpiTickets('alice', config, '', 0, true);
   assert.deepEqual(result.tickets.map(ticket => ticket.id), [1141, 1140]);
   assert.equal(result.total, 2);
   assert.equal(result.tickets[0].client_id, 'salarypay');
   assert.equal(result.tickets[1].client_id, 'root', 'entity zero remains a valid association');
   assert.equal((await glpiTickets('alice', config, '1143', 0, false)).total, 0);
+  const start = calls.length;
   const bob = await glpiTickets('bob', config, '', 0, false);
   assert.deepEqual(bob.tickets.map(ticket => ticket.id), [1143]);
+  assert(!calls.slice(start).some(call => call.path === 'changeActiveProfile'));
   clean();
 });
 test('resolved tickets remain selectable by default and include closed adds only closed tickets', async () => {
@@ -98,6 +119,38 @@ test('saving a selected child ticket activates the same permitted scope and reta
   await assert.rejects(validateGlpiTicketSelection('alice', 1141, 'salarypay'), error => error.code === 'TICKET_CLIENT_MISMATCH');
   db.prepare('UPDATE clients SET active=1 WHERE id=?').run('salarypay');
   clean();
+});
+test('a nonrecursive Technician assignment leaves Self-Service active and empty results are valid', async () => {
+  bobProfiles = [selfService, { ...technician, entities: [{ id: 9, is_recursive: 0 }] }];
+  try {
+    const start = calls.length;
+    assert.deepEqual(await glpiTickets('bob', config, '', 0, true), { tickets: [], total: 0, page: 0 });
+    assert(!calls.slice(start).some(call => call.path === 'changeActiveProfile'));
+    clean();
+  } finally {
+    bobProfiles = [administrator, technician];
+  }
+});
+test('historical titles use the same Technician scope and still check the client entity', async () => {
+  const results = await historicalGlpiTitles('alice', [
+    { client_id: 'salarypay', ticket_id: 1141 },
+    { client_id: 'root', ticket_id: 1141 },
+    { client_id: 'other', ticket_id: 1143 },
+  ]);
+  assert.deepEqual(results.map(result => result.title), ['Service Login and rdp fails', null, null]);
+  clean();
+});
+test('an unconfirmed profile switch stops before reading tickets and closes the session', async () => {
+  for (const [failure, code] of [[false, 'GLPI_ACCESS_DENIED'], [{ ok: true }, 'GLPI_RESPONSE_INVALID']]) {
+    profileFailure = failure;
+    const start = calls.length;
+    await assert.rejects(glpiTickets('alice', config, '', 0, true), error => error.code === code);
+    assert.deepEqual(calls.slice(start).map(call => call.path), [
+      'initSession', 'getMyProfiles', 'getActiveProfile', 'changeActiveProfile', 'killSession',
+    ]);
+    clean();
+  }
+  profileFailure = undefined;
 });
 test('refused, malformed or failed scope activation prevents search and validation and closes sessions', async () => {
   for (const failure of [false, { ok: true }, 'http']) {

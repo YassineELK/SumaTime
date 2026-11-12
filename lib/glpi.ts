@@ -148,17 +148,38 @@ async function session<T>(config: Config, token: string, work: (get: GlpiGet, po
   finally { try { await request(config, 'killSession', headers, AbortSignal.timeout(2000)); } catch {} }
 }
 export async function testGlpiToken(config: Config, token: string) { await session(config, token, async get => { await get('getMyProfiles'); }); }
-// Keep the personal user's active profile, but include every entity that profile
-// permits. GLPI casts an explicit entities_id to an integer: even 'all' becomes
-// 0. Omitting entities_id is what actually selects all permitted entities.
-async function selectReadableEntities(post: GlpiPost) {
+async function selectTicketReadScope(get: GlpiGet, post: GlpiPost) {
+  const profiles = objectOrThrow(await get('getMyProfiles'), 'GLPI n’a pas renvoyé vos profils.');
+  if (!Array.isArray(profiles.myprofiles)) {
+    throw new AuthError('GLPI n’a pas renvoyé vos profils.', 502, { code: 'GLPI_RESPONSE_INVALID', retryable: true, preserveOperation: true });
+  }
+  const technicians = profiles.myprofiles.map(object).filter(profile =>
+    typeof profile?.name === 'string' && /^(technician|technicien)$/i.test(profile.name.trim())
+    && Array.isArray(profile.entities) && profile.entities.some(grant => {
+      const recursive = object(grant)?.is_recursive;
+      return recursive === true || integer(recursive) === 1;
+    }),
+  );
+  const technicianId = technicians.length === 1 ? integer(technicians[0]?.id) : null;
+  if (technicianId !== null && technicianId > 0 && profiles.myprofiles.length > 1) {
+    const current = objectOrThrow(await get('getActiveProfile'), 'GLPI n’a pas renvoyé votre profil actif.');
+    const active = objectOrThrow(current.active_profile, 'GLPI n’a pas renvoyé votre profil actif.');
+    if (active.interface === 'helpdesk') {
+      const selected = await post('changeActiveProfile', { profiles_id: technicianId });
+      if (selected === false) throw new AuthError('GLPI refuse d’activer votre profil Technicien.', 502, { code: 'GLPI_ACCESS_DENIED', retryable: false, preserveOperation: true });
+      if (selected !== true) throw new AuthError('GLPI n’a pas confirmé l’activation de votre profil Technicien.', 502, { code: 'GLPI_RESPONSE_INVALID', retryable: true, preserveOperation: true });
+    }
+  }
+
+  // Omit entities_id to select all entities permitted by the active profile.
+  // GLPI casts an explicit "all" to the integer 0.
   const selected = await post('changeActiveEntities', { is_recursive: true });
   if (selected === false) throw new AuthError('GLPI refuse la consultation des entités accessibles à votre profil.', 502, { code: 'GLPI_ACCESS_DENIED', retryable: false, preserveOperation: true });
   if (selected !== true) throw new AuthError('GLPI n’a pas confirmé les entités à consulter. Réessayez.', 502, { code: 'GLPI_RESPONSE_INVALID', retryable: true, preserveOperation: true });
 }
 export async function glpiTickets(member: string, config: Config, query: string, page: number, open: boolean) {
   return session(config, tokenFor(member, config), async (get, post) => {
-    await selectReadableEntities(post);
+    await selectTicketReadScope(get, post);
     const options = objectOrThrow(await get('listSearchOptions/Ticket'), 'Les champs de recherche GLPI sont incompatibles avec ce connecteur.');
     const field = (name: string) => Object.entries(options).find(([, value]) => {
       const option = object(value);
@@ -172,6 +193,8 @@ export async function glpiTickets(member: string, config: Config, query: string,
     if (open) { params.set(`criteria[${index}][link]`, 'AND'); params.set(`criteria[${index}][field]`, statusField); params.set(`criteria[${index}][searchtype]`, 'equals'); params.set(`criteria[${index}][value]`, 'notclosed'); }
     const result = objectOrThrow(await get('search/Ticket?' + params), 'La réponse de GLPI est inattendue.');
     const total = integer(result.totalcount);
+    // GLPI omits the data key when a search has no rows.
+    if (total === 0 && integer(result.count) === 0 && !Object.hasOwn(result, 'data')) return { tickets: [], total, page };
     const dataObject = object(result.data);
     const data = Array.isArray(result.data) ? result.data : dataObject ? Object.values(dataObject) : null;
     if (total === null || !data) throw new AuthError('La réponse de GLPI est inattendue.', 502, { code: 'GLPI_RESPONSE_INVALID', retryable: true, preserveOperation: true });
@@ -199,7 +222,7 @@ export async function validateGlpiTicketSelection(member: string, ticketId: numb
   if (!config) throw new AuthError('La validation du ticket GLPI est indisponible. Connectez GLPI ou choisissez explicitement « À compléter ».', 503, { code: 'CONFIG_NOT_READY', retryable: true, preserveOperation: true });
   if (!hasGlpiToken(member, config)) throw new AuthError('Connectez votre compte GLPI ou choisissez explicitement « À compléter ».', 409, { code: 'GLPI_AUTH_REQUIRED', retryable: true, preserveOperation: true });
   return session(config, tokenFor(member, config), async (get, post) => {
-    await selectReadableEntities(post);
+    await selectTicketReadScope(get, post);
     let raw: unknown;
     try { raw = await get('Ticket/' + ticketId); }
     catch (error) { if (error instanceof AuthError && ['TICKET_SELECTION_REQUIRED', 'GLPI_ACCESS_DENIED'].includes(error.code || '')) throw new AuthError('Ce ticket GLPI est introuvable ou inaccessible avec votre compte.', 400, { code: 'TICKET_SELECTION_REQUIRED', retryable: false, preserveOperation: true }); throw error; }
@@ -219,7 +242,7 @@ export async function historicalGlpiTitles(member: string, pairs: { client_id: s
   if (!config) throw new AuthError('GLPI doit être configuré pour compléter les intitulés.', 409);
   if (!hasGlpiToken(member, config)) throw new AuthError('Connectez votre compte dans Mes tickets GLPI pour compléter les intitulés.', 409);
   return session(config, tokenFor(member, config), async (get, post) => {
-    await selectReadableEntities(post);
+    await selectTicketReadScope(get, post);
     const results: { client_id: string; ticket_id: number; title: string | null; entity: number | null }[] = [];
     for (const pair of pairs) {
       let raw: unknown;
