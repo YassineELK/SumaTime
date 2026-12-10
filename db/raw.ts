@@ -38,6 +38,9 @@ export function sqlite() {
     const timerTitleColumns = db.prepare('PRAGMA table_info(work_timers)').all() as { name: string }[];
     if (!timerTitleColumns.some(column => column.name === 'ticket_title')) db.exec('ALTER TABLE work_timers ADD COLUMN ticket_title TEXT');
     if (!db.prepare("SELECT 1 FROM sqlite_master WHERE name='budget_contracts'").get()) db.exec(readFileSync(resolve('drizzle/0012_budgets_projects.sql'), 'utf8'));
+    if (!(db.prepare('PRAGMA table_info(budget_projects)').all() as {name:string}[]).some(c=>c.name==='goal_basis')) db.exec(readFileSync(resolve('drizzle/0013_budget_estimates.sql'), 'utf8'));
+    if (!(db.prepare('PRAGMA table_info(budget_projects)').all() as {name:string}[]).some(c=>c.name==='opening_source')) db.exec(readFileSync(resolve('drizzle/0014_budget_history.sql'), 'utf8'));
+    if (!(db.prepare('PRAGMA table_info(budget_contracts)').all() as {name:string}[]).some(c=>c.name==='support_basis')) db.exec(readFileSync(resolve('drizzle/0015_budget_support.sql'), 'utf8'));
     db.exec('COMMIT');
   } catch (error) { db.exec('ROLLBACK'); throw error; }
   db.exec(`CREATE TABLE IF NOT EXISTS accounts (

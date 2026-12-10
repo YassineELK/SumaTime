@@ -1,5 +1,14 @@
 # Versions de Sumatoni Time
 
+## 0.5.0-dev.2 — 10 décembre 2026
+
+- Objectifs et travail restant saisis en heures ou en euros ; conversions au tarif à distance/sur site de la fiche client. Les tarifs historiques des prestations sont conservés.
+- Historique projet calculé depuis les prestations, ou reprise manuelle explicite, sans double comptage au contrat et sans épuiser une estimation future lors d’un reclassement historique.
+- Budget disponible, consommé, travail restant et prévision clairement séparés ; détail des prestations valorisées réservé aux administrateurs.
+- Projection partielle tracée lorsque certaines hypothèses manquent, avec liste des éléments à compléter.
+- Support mensuel estimable en heures ou en euros ; quotas individuels saisis en heures ou convertis depuis un budget, visibles uniquement en heures côté prestataire.
+- Migrations additives et conservation des données existantes. Version de développement uniquement.
+
 ## 0.5.0-dev.1 — 10 décembre 2026
 
 - Contrats clients et périodes configurables, solde de reprise, repère de gestion distinct du plafond et prévision incluant support/projets planifiés.

@@ -26,6 +26,9 @@ try{
  const id=randomUUID(),entry={action:'saveEntry',id,client_id:'c',date:today,start:'09:00',end:'11:00',ticket_source:'pending',glpi_ticket_id:null,description:'QA',on_site:false,project_id:'p'};
  eq((await request(alice,entry,'/api/time')).status,200);eq((await request(alice,entry,'/api/time')).status,200,'same UUID is safe to retry');
  let state=(await request(owner)).body;eq(state.projects[0].actual_cents,20000);eq(state.projects[0].remaining_cents,380000);eq(state.contracts[0].forecast_cents,400000);
+ const publicEntry=(await request(alice,null,'/api/budgets?entries=p')).body.entries[0];
+ for(const field of ['amount_cents','hourly_rate_cents','opening_source','budget_period'])eq(field in publicEntry,false,'provider entries exclude '+field);
+ const valuedEntry=(await request(owner,null,'/api/budgets?entries=p')).body.entries[0];eq(valuedEntry.amount_cents,20000);eq(valuedEntry.budget_period,'current');
  let personal=(await request(alice)).body;eq(personal.projects[0].own.actual,120);eq(personal.projects[0].own.remaining,2280);eq(personal.projects[0].own.forecast,2400);eq(personal.projects[0].team,null);
  for(const forbidden of ['cents','hourly_rate','contract_name','assignments'])eq(JSON.stringify(personal).includes(forbidden),false,forbidden+' not exposed');
  eq((await request(bob)).body.projects.length,0);eq((await request(bob,null,'/api/budgets?entries=p')).status,403);eq((await request(alice,null,'/api/budgets?history=p')).status,403);
@@ -42,6 +45,14 @@ try{
  eq((await request(alice,{action:'bulkAllocate',items,contract_id:'contract',project_id:'p'})).status,403);
  eq((await request(owner,{action:'removeAssignment',project_id:'p',member_id:'alice',version:2})).status,200);eq((await request(alice)).body.projects.length,0);eq((await request(alice,null,'/api/budgets?entries=p')).status,403);
  eq((await request(owner,null,'/api/budgets?history=contract')).body.events.length,1);
+ const manual={action:'saveProject',id:'manual',contract_id:'contract',name:'Estimation responsable',status:'active',forecast_mode:'hours',estimate_source:'manual',estimate_minutes:600,goal_basis:'hours',goal_minutes:1200,opening_source:'entries',opening:'0',start_date:'2026-01-01',end_date:'2029-12-31'};
+ eq((await request(owner,manual)).status,200);state=(await request(owner)).body;eq(state.projects.find(p=>p.id==='manual').remaining_cents,100000);eq(state.projects.find(p=>p.id==='manual').goal_cents,200000);
+ eq((await request(owner,{...contract,version:1,opening_date:'2026-02-01',opening:'100',support_monthly:null})).status,200);
+ const historicId=randomUUID();const beforeHistoric=(await request(owner)).body.contracts[0].actual_cents;
+ eq((await request(owner,{...entry,id:historicId,date:'2026-01-05',project_id:'manual'},'/api/time')).status,200);
+ state=(await request(owner)).body;const mp=state.projects.find(p=>p.id==='manual');eq(mp.historical_cents,20000);eq(mp.actual_cents,20000);eq(mp.remaining_minutes,600);eq(state.contracts[0].actual_cents,beforeHistoric,'historical project does not add contract consumption twice');
+ eq(state.contracts[0].forecast_cents,null);eq(state.contracts[0].known_forecast_cents>state.contracts[0].actual_cents,true);eq(state.contracts[0].forecast_missing.includes('Support futur à estimer'),true);eq(state.contracts[0].points.at(-1).known_forecast,state.contracts[0].known_forecast_cents);
+ eq((await request(owner,{action:'saveAssignment',project_id:'manual',member_id:'bob',goal_unit:'amount',goal_amount:'1000',estimate_minutes:600,share_team:false})).status,200);eq((await request(bob)).body.projects[0].own.goal,600);
  db.exec("UPDATE accounts SET must_change=1 WHERE member_id='owner'");eq((await request(owner)).status,403);db.exec("UPDATE accounts SET must_change=0 WHERE member_id='owner';UPDATE members SET role='partner' WHERE id='owner'");eq((await request(owner,{action:'saveContract'})).status,403);
  eq(db.prepare('PRAGMA integrity_check').get().integrity_check,'ok');eq(db.prepare('PRAGMA foreign_key_check').all(),[]);
  console.log(checks+' budget/project API assertions passed. Temporary database only.');
