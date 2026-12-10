@@ -1,6 +1,6 @@
-# Activités des entreprises prestataires — 0.6.0-dev.1
+# Activités des entreprises prestataires — 0.6.0
 
-Version de développement, soumise à validation avant mise en production.
+Fonctionnalité validée en développement, livrée dans la version 0.6.0. Les itérations et leurs vérifications restent détaillées dans le changelog.
 
 ## Utilisation
 

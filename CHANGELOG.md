@@ -1,5 +1,12 @@
 # Versions de Sumatoni Time
 
+## 0.6.0 — Entreprises prestataires
+
+- Version de livraison validée : saisie administrateur pour un intervenant ou une entreprise, effectif par activité et activités simultanées pour les entreprises.
+- Heures cumulées dans les budgets, montants et exports ; arrondi par personne avant multiplication. Forfait de déplacement unique par entreprise, client et jour.
+- Fiche entreprise et création adaptées aux différentes tailles d’écran, avec titres, actions et réglages tarifaires alignés.
+- Migrations additives ; comptes, prestations, tarifs historiques et configuration de production conservés. Aucune reprise des données DEV ou des jeux de recette.
+
 ## 0.6.0-dev.2 — Affichage des entreprises — Développement uniquement
 
 - Formulaire entreprise avec espacements et disposition propres, indépendants des formulaires de comptes utilisateurs.
