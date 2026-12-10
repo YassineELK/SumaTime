@@ -1,5 +1,11 @@
 # Versions de Sumatoni Time
 
+## 0.6.0-dev.2 — Affichage des entreprises — Développement uniquement
+
+- Formulaire entreprise avec espacements et disposition propres, indépendants des formulaires de comptes utilisateurs.
+- En-tête du répertoire, fiches, boutons et réglages tarifaires alignés sur PC, tablette et téléphone ; noms longs renvoyés à la ligne.
+- Le bouton de modification ramène le focus dans le champ du nom. Aucune modification du schéma ni des règles de calcul.
+
 ## 0.6.0-dev.1 — Activités en entreprise — Développement uniquement
 
 - Saisie administrateur au nom d’un intervenant ou d’une entreprise prestataire, sans compte de connexion pour les entreprises.
