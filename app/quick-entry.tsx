@@ -1,4 +1,5 @@
 'use client';
+import BudgetProjectField from '@/components/budget-project-field';
 import NewGlpiTicket from './new-glpi-ticket';
 import { useEffect, useState, type FormEvent } from 'react';
 import { Check, Play, Save } from 'lucide-react';
@@ -50,10 +51,11 @@ export default function QuickEntry({ data, seed, mode, onClose, onSaved }: { dat
   return <Dialog open onOpenChange={open => { if (!open && !busy) onClose(); }}><DialogContent className="calendar-dialog quick-dialog" onInteractOutside={e => e.preventDefault()}><DialogTitle>{mode === 'timer' ? 'Commencer une intervention' : restored ? 'Reprendre mon brouillon' : 'Ajouter une prestation'}</DialogTitle><DialogDescription>{mode === 'timer' ? 'Le temps commence à la validation. Vous vérifierez les horaires à la fin.' : 'Quelques champs, et votre relevé est à jour.'}</DialogDescription>
     {error && <div className="alert error" role="alert">{error}</div>}
     <form className="quick-form" onSubmit={save}><fieldset disabled={busy}>
-      <label>Client <span className="required">*</span><select required autoFocus value={form.client_id} onChange={e => update({ client_id: e.target.value })}><option value="">Choisir un client</option>{data.clients.filter(c => c.active).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
+      <label>Client <span className="required">*</span><select required autoFocus value={form.client_id} onChange={e => update({ client_id: e.target.value,project_id:'' })}><option value="">Choisir un client</option>{data.clients.filter(c => c.active).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
       <div className="span-all"><TicketPicker clients={data.clients} clientId={form.client_id} value={form} disabled={busy} onChange={value => update(value)} /></div>
       <div className="span-all"><NewGlpiTicket clients={data.clients} memberId={data.me!.id} initialClient={form.client_id} initialDescription={form.description} disabled={busy} onCreated={ticket=>update({client_id:ticket.client_id||form.client_id,ticket:'GLPI-'+ticket.id,ticket_source:'glpi',glpi_ticket_id:ticket.id,description:form.description||ticket.title})}/></div>
       {mode === 'entry' && <><label className="span-all">Date de l’intervention <span className="required">*</span><input type="date" required max={brusselsToday()} value={form.date} onChange={e => update({ date: e.target.value })} /></label><TimeInput label="Début" value={form.start} onChange={start => update({ start })} /><TimeInput label="Fin" value={form.end} onChange={end => update({ end })} /></>}
+      <div className="span-all"><BudgetProjectField clientId={form.client_id} date={form.date} value={form.project_id} disabled={busy} onChange={project_id=>update({project_id})}/></div>
       <div className="span-all"><LocationField value={form.on_site} onChange={on_site => update({ on_site })} /></div>
       <label className="span-all">Travail réalisé <span className="optional">facultatif</span><textarea maxLength={2000} rows={3} value={form.description} placeholder="Le contexte utile pour votre relevé…" onChange={e => update({ description: e.target.value })} /></label>
     </fieldset>

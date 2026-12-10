@@ -1,5 +1,13 @@
 # Versions de Sumatoni Time
 
+## 0.5.0-dev.1 — 10 décembre 2026
+
+- Contrats clients et périodes configurables, solde de reprise, repère de gestion distinct du plafond et prévision incluant support/projets planifiés.
+- Tableaux de bord projet, objectifs individuels en heures, révisions du prestataire et synthèse d'équipe optionnelle ; conventions client protégées côté serveur.
+- Rattachement automatique client/date, projet dans les formulaires et chronos, rattachement a posteriori/en lot et filtres de classement.
+- Migration additive et historique avant/après. Aucune configuration de budget réel ni mise en production automatique.
+
+
 ## 0.4.7-dev.1 — 6 novembre 2026 — Développement uniquement
 
 - Noms CSV incluant le client et la période ; le navigateur respecte le nom généré par le serveur.

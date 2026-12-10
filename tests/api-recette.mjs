@@ -196,7 +196,7 @@ await call(alice, { ...entry, id: randomUUID() }, '/api/time', 401);
 await call(admin, { action: 'memberActive', id: initial.me.id, active: false }, '/api/time', 400);
 await call(admin, { action: 'clientActive', id: client_id, active: false });
 await call(bob, { ...entry, id: randomUUID(), start: '12:00', end: '13:00' }, '/api/time', 400);
-await call(admin, null, '/api/time?from=2020-01-01&to=2026-09-16', 400);
+await call(admin, null, '/api/time?from=2010-01-01&to=2026-09-16', 400);
 // Session and credential security checks.
 await call(admin);
 const bobId = members.find(m => m.email === bob[1]).id;

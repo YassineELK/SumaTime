@@ -1,3 +1,4 @@
+import { BudgetError, setEntryProject } from '@/lib/budgets';
 import { getMember, checkOrigin, AuthError } from '@/lib/auth';
 import { sqlite, transaction } from '@/db/raw';
 import { amountCents, serviceAmount } from '@/lib/pricing';
@@ -28,12 +29,15 @@ function admin(member: Member) { if (member.role !== 'admin') throw new HttpErro
 function filters(url: URL, member: Member) {
   const from = url.searchParams.get('from') || brusselsToday().slice(0, 7) + '-01';
   const to = url.searchParams.get('to') || brusselsToday();
-  if (!validDate(from) || !validDate(to) || from > to || (Date.parse(to) - Date.parse(from)) / 86400000 > 365) throw new HttpError('Choisissez une période valide de 366 jours maximum.');
+  if (!validDate(from) || !validDate(to) || from > to || (Date.parse(to) - Date.parse(from)) / 86400000 > 3659) throw new HttpError('Choisissez une période valide de 10 ans maximum.');
   const conditions = ['e.date >= ?', 'e.date <= ?'];
   const values: (string | number)[] = [from, to];
   if (member.role !== 'admin') { conditions.push('e.member_id = ?'); values.push(member.id); }
   else if (url.searchParams.get('member')) { conditions.push('e.member_id = ?'); values.push(url.searchParams.get('member')!); }
   if (url.searchParams.get('client')) { conditions.push('e.client_id = ?'); values.push(url.searchParams.get('client')!); }
+  const project=url.searchParams.get('project'),allocation=url.searchParams.get('allocation');
+  if(project==='none')conditions.push('e.project_id IS NULL');else if(project){conditions.push('e.project_id=?');values.push(project);}
+  if(allocation==='unassigned')conditions.push('e.contract_id IS NULL');else if(allocation&&['unclassified','support','project'].includes(allocation)){conditions.push('e.work_kind=?');values.push(allocation);}
   const status = url.searchParams.get('status');
   if (status === 'open' || status === 'billed') { conditions.push('e.billed = ?'); values.push(status === 'billed' ? 1 : 0); }
   const q = url.searchParams.get('q')?.trim();
@@ -42,16 +46,17 @@ function filters(url: URL, member: Member) {
 }
 async function entriesFor(url: URL, member: Member) {
   const f = filters(url, member);
-  const result = await database().prepare(`SELECT e.*, c.name AS client, m.name AS member, ${providerRateColumn},
+  const result = await database().prepare(`SELECT e.*, bp.name AS project_name, c.name AS client, m.name AS member, ${providerRateColumn},
     CASE WHEN e.on_site=1 AND e.id=COALESCE((SELECT a.id FROM entries a WHERE a.id=td.anchor_entry_id AND a.on_site=1 AND a.member_id=e.member_id AND a.client_id=e.client_id AND a.date=e.date), (SELECT t.id FROM entries t WHERE t.member_id=e.member_id AND t.client_id=e.client_id AND t.date=e.date AND t.on_site=1 ORDER BY t.created_at,t.id LIMIT 1)) THEN 1 ELSE 0 END AS travel_counted,
     CASE WHEN e.on_site=1 AND e.id=COALESCE((SELECT a.id FROM entries a WHERE a.id=td.anchor_entry_id AND a.on_site=1 AND a.member_id=e.member_id AND a.client_id=e.client_id AND a.date=e.date), (SELECT t.id FROM entries t WHERE t.member_id=e.member_id AND t.client_id=e.client_id AND t.date=e.date AND t.on_site=1 ORDER BY t.created_at,t.id LIMIT 1)) THEN td.fee_cents ELSE 0 END AS travel_cents
     FROM entries e JOIN clients c ON c.id=e.client_id JOIN members m ON m.id=e.member_id
+    LEFT JOIN budget_projects bp ON bp.id=e.project_id
     LEFT JOIN travel_days td ON td.member_id=e.member_id AND td.client_id=e.client_id AND td.date=e.date WHERE ${f.clause} ORDER BY e.date DESC, e.start DESC LIMIT 5001`).bind(...f.values).all<Entry>();
   if (result.results.length > 5000) throw new HttpError('Plus de 5 000 prestations : réduisez la période ou ajoutez un filtre.');
   return { rows: result.results.map(row => visibleEntry(row, member.role)), ...f };
 }
 function fail(error: unknown) {
-  if (error instanceof HttpError || error instanceof AuthError) return response({ error: error.message, ...('code' in error && error.code ? { code: error.code } : {}) }, error.status);
+  if (error instanceof HttpError || error instanceof AuthError || error instanceof BudgetError) return response({ error: error.message, ...('code' in error && error.code ? { code: error.code } : {}) }, error.status);
   console.error('Time API failure', error instanceof Error ? error.message : 'unknown');
   return response({ error: 'Le service est momentanément indisponible. Vos champs sont conservés ; réessayez.' }, 503);
 }
@@ -195,6 +200,7 @@ export async function POST(request: Request) {
         : claimedSource === 'glpi' && validGlpiTicketId(claimedGlpiId) ? `GLPI-${claimedGlpiId}`
           : claimedSource === 'legacy' && claimedGlpiId == null ? submittedTicket : '';
       if (existing && !body.version) {
+        if (body.project_id !== undefined && (body.project_id || null) !== (existing.project_id || null)) throw new HttpError('Ce brouillon a déjà été enregistré avec un autre rattachement.',409);
         if (existing.member_id === member.id && existing.client_id === clientId && existing.ticket === claimedTicket && existing.ticket_source === claimedSource && existing.glpi_ticket_id === (claimedGlpiId ?? null) && existing.date === date && existing.start === start && existing.end === end && existing.description === description && existing.on_site === onSite) return response({ ok: true });
         throw new HttpError('Cet enregistrement existe déjà. Actualisez la liste.', 409);
       }
@@ -227,7 +233,7 @@ export async function POST(request: Request) {
         if (!existing) {
           const live = tx.prepare('SELECT * FROM entries WHERE id=?').get(id) as Entry | undefined;
           if (live) {
-            if (live.member_id === owner && live.client_id === clientId && live.ticket === ticket && live.ticket_source === ticketSource && live.glpi_ticket_id === glpiTicketId && live.date === date && live.start === start && live.end === end && live.description === description && live.on_site === onSite) return { meta: { changes: 1 } };
+            if ((body.project_id === undefined || (live.project_id??null)===(body.project_id||null)) && live.member_id === owner && live.client_id === clientId && live.ticket === ticket && live.ticket_source === ticketSource && live.glpi_ticket_id === glpiTicketId && live.date === date && live.start === start && live.end === end && live.description === description && live.on_site === onSite) return { meta: { changes: 1 } };
             throw new HttpError('Cet enregistrement existe déjà. Actualisez la liste.', 409);
           }
         }
@@ -236,6 +242,7 @@ export async function POST(request: Request) {
         const changed = existing
           ? tx.prepare(`UPDATE entries SET client_id=?,ticket=?,ticket_title=?,ticket_source=?,glpi_ticket_id=?,date=?,start=?,end=?,description=?,on_site=?,hourly_rate_cents=?,updated_at=?,version=version+1 WHERE id=? AND version=? AND billed=0 AND ${clientGuard} AND ${overlap}`).run(clientId, ticket, ticketTitle, ticketSource, glpiTicketId, date, start, end, description, onSite, hourlyRate, now, id, body.version, ...guardValues, owner, date, end, start, id)
           : tx.prepare(`INSERT INTO entries (id,member_id,client_id,ticket,ticket_title,ticket_source,glpi_ticket_id,date,start,end,description,on_site,hourly_rate_cents,billed,version,created_at,updated_at) SELECT ?,?,?,?,?,?,?,?,?,?,?,?,?,0,1,?,? WHERE ${clientGuard} AND ${overlap}`).run(id, owner, clientId, ticket, ticketTitle, ticketSource, glpiTicketId, date, start, end, description, onSite, hourlyRate, now, now, ...guardValues, owner, date, end, start, id);
+        if (changed.changes && body.project_id !== undefined) setEntryProject(tx, member, id, body.project_id);
         if (changed.changes && onSite === 1) tx.prepare('INSERT OR IGNORE INTO travel_days (member_id,client_id,date,fee_cents,anchor_entry_id) SELECT ?,?,?,travel_fee_cents,? FROM members WHERE id=?').run(owner, clientId, date, id, owner);
         return { meta: { changes: Number(changed.changes) } };
       });

@@ -37,6 +37,7 @@ export function sqlite() {
     if (!titleColumns.some(column => column.name === 'ticket_title')) db.exec('ALTER TABLE entries ADD COLUMN ticket_title TEXT');
     const timerTitleColumns = db.prepare('PRAGMA table_info(work_timers)').all() as { name: string }[];
     if (!timerTitleColumns.some(column => column.name === 'ticket_title')) db.exec('ALTER TABLE work_timers ADD COLUMN ticket_title TEXT');
+    if (!db.prepare("SELECT 1 FROM sqlite_master WHERE name='budget_contracts'").get()) db.exec(readFileSync(resolve('drizzle/0012_budgets_projects.sql'), 'utf8'));
     db.exec('COMMIT');
   } catch (error) { db.exec('ROLLBACK'); throw error; }
   db.exec(`CREATE TABLE IF NOT EXISTS accounts (

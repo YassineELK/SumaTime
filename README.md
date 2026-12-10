@@ -66,3 +66,7 @@ Facturation en lot réservée aux administrateurs, relevé pleine largeur et éd
 ### Prévisualisation 0.4.7-dev.1 — 6 novembre 2026
 
 CSV nommé d'après le client et la période, heures décimales avec virgule pour les tableurs en français, et petite répartition des heures facturables sur site/à distance dans Prestations. Voir [les règles et validations](docs/DEV-EXPORT-REPARTITION-2026-11-06.md). Disponible en développement uniquement sur CT-ANT ; aucune mise en production.
+
+### Préversion 0.5.0-dev.1 — budgets et projets
+
+Suivi des enveloppes clients avec dates et périodes libres, support/projets prévus, réalisé et marge future. Chaque projet dispose de son tableau de bord ; le prestataire affecté suit sa contribution en heures sans données commerciales. Rattachement a posteriori et en lot depuis Prestations, avec filtres dédiés et contrôle des versions. Voir [règles, utilisation, confidentialité et recette](docs/DEV-BUDGETS-PROJETS-2026-12-10.md) et [le cahier des charges validé](docs/specifications/2026-12-10-budgets-v0.2/SumaTime-cahier-des-charges-budgets-v0.2.pdf). Aucun montant ARRG réel n'est configuré automatiquement. Développement et prévisualisation uniquement.

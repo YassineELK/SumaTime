@@ -1,4 +1,5 @@
 'use client';
+import BudgetProjectField from '@/components/budget-project-field';
 import NewGlpiTicket from './new-glpi-ticket';
 import CalendarItem from './calendar-item';
 import TimeInput from '@/components/time-input';
@@ -15,7 +16,7 @@ import TicketPicker from '@/components/ticket-picker';
 import { ticketSelectionReady, type TicketSource } from '@/lib/ticket-selection';
 
 type Selection = { date: string; first: number; last: number; mode: 'mouse' | 'touch' | 'keyboard' };
-type Draft = { id: string; version?: number; client_id: string; ticket: string; ticket_source?: TicketSource; glpi_ticket_id?: number | null; date: string; start: string; end: string; description: string; on_site: boolean | null; member_id: string; member: string; billed: number };
+type Draft = { project_id?: string; id: string; version?: number; client_id: string; ticket: string; ticket_source?: TicketSource; glpi_ticket_id?: number | null; date: string; start: string; end: string; description: string; on_site: boolean | null; member_id: string; member: string; billed: number };
 type UndoMove = { id: string; original: Pick<Entry, 'date' | 'start' | 'end'>; version: number };
 type FocusTarget = CalendarFocusTarget & { date: string };
 const dayName = (date: string, long = false) => new Date(date + 'T12:00:00Z').toLocaleDateString('fr-BE', { timeZone: 'UTC', weekday: long ? 'long' : 'short', day: 'numeric', month: long ? 'long' : undefined });
@@ -124,7 +125,7 @@ export default function TimeCalendar({ data, onSaved }: { data: State; onSaved: 
     showDraft({ id, client_id: data.clients.find(c => c.active)?.id || '', ticket: '', glpi_ticket_id: null, date, start: clockTime(start), end: end === 1440 ? '00:00' : clockTime(end), description: '', on_site: false, member_id: me.id, member: me.name, billed: 0 });
   }
   function openEntry(entry: Entry) {
-    showDraft({ id: entry.id, version: entry.version, client_id: entry.client_id, ticket: entry.ticket, ticket_source: entry.ticket_source, glpi_ticket_id: entry.glpi_ticket_id, date: entry.date, start: clockTime(entry.start), end: entry.end === 1440 ? '00:00' : clockTime(entry.end), description: entry.description, on_site: entry.on_site === null ? null : !!entry.on_site, member_id: entry.member_id, member: entry.member, billed: entry.billed });
+    showDraft({ id: entry.id, version: entry.version, client_id: entry.client_id,project_id:entry.project_id||'', ticket: entry.ticket, ticket_source: entry.ticket_source, glpi_ticket_id: entry.glpi_ticket_id, date: entry.date, start: clockTime(entry.start), end: entry.end === 1440 ? '00:00' : clockTime(entry.end), description: entry.description, on_site: entry.on_site === null ? null : !!entry.on_site, member_id: entry.member_id, member: entry.member, billed: entry.billed });
   }
   function closeDraft() {
     if (savingRef.current) return;
@@ -293,6 +294,7 @@ export default function TimeCalendar({ data, onSaved }: { data: State; onSaved: 
           {!data.clients.some(c => c.active) && !draft.version && <div className="alert error">Ajoutez d’abord un client dans l’onglet Clients, puis revenez sélectionner votre plage horaire.</div>}
           <fieldset disabled={saving || readOnly}>
             <label>Client <span className="required">*</span><select autoFocus required value={draft.client_id} onChange={e => update('client_id', e.target.value)}><option value="">Choisir un client</option>{data.clients.filter(c => c.active || (draft.version && c.id === draft.client_id)).map(c => <option key={c.id} value={c.id}>{c.name}{c.active ? '' : ' (archivé)'}</option>)}</select></label>
+            <BudgetProjectField clientId={draft.client_id} date={draft.date} value={draft.project_id} disabled={saving||readOnly} onChange={project_id=>setDraft(p=>p?{...p,project_id}:p)}/>
             <TicketPicker clients={data.clients} clientId={draft.client_id} value={draft} disabled={saving || readOnly} onChange={value => setDraft(previous => previous ? { ...previous, ...value } : previous)} />
             {!readOnly && (
               <NewGlpiTicket clients={data.clients} memberId={data.me!.id} initialClient={draft.client_id} initialDescription={draft.description} disabled={saving} onCreated={ticket=>setDraft(prev=>prev?{...prev,client_id:ticket.client_id||prev.client_id,ticket:'GLPI-'+ticket.id,ticket_source:'glpi',glpi_ticket_id:ticket.id,description:prev.description||ticket.title}:prev)} />

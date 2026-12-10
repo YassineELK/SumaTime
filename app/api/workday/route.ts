@@ -1,3 +1,4 @@
+import { checkProject, setEntryProject, BudgetError } from '@/lib/budgets';
 import { getMember, checkOrigin, AuthError } from '@/lib/auth';
 import { sqlite, transaction } from '@/db/raw';
 import { visibleEntry, providerRateColumn } from '@/lib/entry-visibility';
@@ -9,7 +10,7 @@ import { PENDING_TICKET_LABEL, validGlpiTicketId } from '@/lib/ticket-selection'
 export const dynamic = 'force-dynamic';
 const json = (value: unknown, status = 200) => Response.json(value, { status, headers: { 'Cache-Control': 'no-store' } });
 async function who() { const me = await getMember(); if (!me) throw new AuthError('Reconnectez-vous pour continuer.', 401); if (me.must_change) throw new AuthError('Changez votre mot de passe provisoire.', 403); return me; }
-function fail(error: unknown) { return json({ error: error instanceof AuthError ? error.message : 'Action impossible. Votre chronomètre est conservé ; actualisez et réessayez.', ...(error instanceof AuthError && error.code ? { code: error.code } : {}) }, error instanceof AuthError ? error.status : 503); }
+function fail(error: unknown) { return json({ error: error instanceof AuthError || error instanceof BudgetError ? error.message : 'Action impossible. Votre chronomètre est conservé ; actualisez et réessayez.', ...(error instanceof AuthError && error.code ? { code: error.code } : {}) }, error instanceof AuthError || error instanceof BudgetError ? error.status : 503); }
 function current(member: string) { return sqlite().prepare('SELECT t.*,c.name AS client,c.color FROM work_timers t JOIN clients c ON c.id=t.client_id WHERE member_id=?').get(member) as WorkTimer | undefined; }
 function preview(timer: WorkTimer | undefined) {
   if (!timer?.stopped_at) return { timer: timer || null, segments: [], warning: '' };
@@ -43,7 +44,7 @@ export async function POST(request: Request) {
       const claimedTicket = body.ticket_source === 'pending' && body.glpi_ticket_id == null ? PENDING_TICKET_LABEL
         : body.ticket_source === 'glpi' && validGlpiTicketId(body.glpi_ticket_id) ? `GLPI-${body.glpi_ticket_id}` : '';
       if (existing) {
-        if (existing.id === body.id && existing.client_id === body.client_id && existing.ticket === claimedTicket && existing.ticket_source === body.ticket_source && existing.glpi_ticket_id === (body.glpi_ticket_id ?? null) && existing.description === body.description && existing.on_site === Number(body.on_site)) return json(preview(existing));
+        if ((existing.project_id ?? null) === (body.project_id || null) && existing.id === body.id && existing.client_id === body.client_id && existing.ticket === claimedTicket && existing.ticket_source === body.ticket_source && existing.glpi_ticket_id === (body.glpi_ticket_id ?? null) && existing.description === body.description && existing.on_site === Number(body.on_site)) return json(preview(existing));
         throw new AuthError('Un chronomètre est déjà présent. Terminez-le avant d’en commencer un autre.', 409);
       }
       if (sqlite().prepare('SELECT id FROM timer_receipts WHERE id=?').get(body.id)) throw new AuthError('Ce chronomètre a déjà été enregistré.', 409);
@@ -58,13 +59,15 @@ export async function POST(request: Request) {
       } else throw new AuthError('Sélectionnez un ticket GLPI proposé ou choisissez explicitement « À compléter ».', 400, { code: 'TICKET_SELECTION_REQUIRED', retryable: false, preserveOperation: true });
       transaction(db => {
         const live = current(me.id);
-        if (live) { if (live.id === body.id && live.client_id === body.client_id && live.ticket === ticket && live.ticket_source === ticketSource && live.glpi_ticket_id === glpiTicketId && live.description === body.description && live.on_site === Number(body.on_site)) return; throw new AuthError('Un chronomètre est déjà présent. Terminez-le avant d’en commencer un autre.', 409); }
+        if (live) { if ((live.project_id ?? null) === (body.project_id || null) && live.id === body.id && live.client_id === body.client_id && live.ticket === ticket && live.ticket_source === ticketSource && live.glpi_ticket_id === glpiTicketId && live.description === body.description && live.on_site === Number(body.on_site)) return; throw new AuthError('Un chronomètre est déjà présent. Terminez-le avant d’en commencer un autre.', 409); }
         if (db.prepare('SELECT id FROM timer_receipts WHERE id=?').get(body.id)) throw new AuthError('Ce chronomètre a déjà été enregistré.', 409);
         if (verifiedEntity !== null && !db.prepare('SELECT id FROM clients WHERE id=? AND active=1 AND glpi_entity_id=?').get(body.client_id, verifiedEntity)) throw new AuthError('Le ticket GLPI ne correspond plus au client actif sélectionné.', 409, { code: 'TICKET_CLIENT_MISMATCH', retryable: false, preserveOperation: true });
         if (verifiedEntity === null && !db.prepare('SELECT id FROM clients WHERE id=? AND active=1').get(body.client_id)) throw new AuthError('Choisissez un client actif.');
         const inserted = verifiedEntity === null
           ? db.prepare('INSERT INTO work_timers (member_id,id,client_id,ticket,ticket_title,ticket_source,glpi_ticket_id,description,on_site,started_at) VALUES (?,?,?,?,?,?,?,?,?,?)').run(me.id, body.id, body.client_id, ticket, ticketTitle, ticketSource, glpiTicketId, body.description, Number(body.on_site), now)
           : db.prepare('INSERT INTO work_timers (member_id,id,client_id,ticket,ticket_title,ticket_source,glpi_ticket_id,description,on_site,started_at) SELECT ?,?,?,?,?,?,?,?,?,? WHERE EXISTS (SELECT 1 FROM clients WHERE id=? AND active=1 AND glpi_entity_id=?)').run(me.id, body.id, body.client_id, ticket, ticketTitle, ticketSource, glpiTicketId, body.description, Number(body.on_site), now, body.client_id, verifiedEntity);
+        const project=checkProject(db,me,body.project_id,body.client_id,brusselsToday());
+        db.prepare('UPDATE work_timers SET project_id=? WHERE member_id=? AND id=?').run(project?.id??null,me.id,body.id);
         if (!inserted.changes) throw new AuthError('Le ticket GLPI ne correspond plus au client actif sélectionné.', 409, { code: 'TICKET_CLIENT_MISMATCH', retryable: false, preserveOperation: true });
       });
     } else {
@@ -95,6 +98,7 @@ export async function POST(request: Request) {
             if (db.prepare('SELECT id FROM entries WHERE member_id=? AND date=? AND start<? AND end>?').get(me.id, segment.date, segment.end, segment.start)) throw new AuthError(`Un créneau du ${segment.date} chevauche une prestation existante. Corrigez le relevé ou saisissez les horaires manuellement. Le chronomètre est conservé.`, 409);
             const id = crypto.randomUUID(); ids.push(id);
             db.prepare('INSERT INTO entries (id,member_id,client_id,ticket,ticket_title,ticket_source,glpi_ticket_id,date,start,end,description,billed,on_site,hourly_rate_cents,version,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,0,?,?,1,?,?)').run(id,me.id,timer.client_id,timer.ticket,timer.ticket_title ?? null,timer.ticket_source,timer.glpi_ticket_id,segment.date,segment.start,segment.end,body.description,timer.on_site,rate,created,created);
+            if (timer.project_id) setEntryProject(db,me,id,timer.project_id);
             if (timer.on_site) db.prepare('INSERT OR IGNORE INTO travel_days (member_id,client_id,date,fee_cents,anchor_entry_id) SELECT ?,?,?,travel_fee_cents,? FROM members WHERE id=?').run(me.id,timer.client_id,segment.date,id,me.id);
           }
           db.prepare('INSERT INTO timer_receipts VALUES (?,?,?,?)').run(timer.id,me.id,JSON.stringify(ids),created);

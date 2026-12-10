@@ -103,5 +103,6 @@ test('the shared picker is wired into quick entry (entry and timer), Prestations
   assert.match(readFileSync('app/quick-entry.tsx', 'utf8'), /<TicketPicker/);
   assert.match(readFileSync('app/workspace.tsx', 'utf8'), /<TicketPicker/);
   assert.match(readFileSync('app/time-calendar.tsx', 'utf8'), /<TicketPicker/);
-  assert.match(readFileSync('app/workspace.tsx', 'utf8'), /ticket-source.*ticketBadge/);
+  assert.match(readFileSync('app/workspace.tsx', 'utf8'), /<EntryTicket/);
+  assert.match(readFileSync('components/entry-ticket.tsx', 'utf8'), /ticket-source.*ticketBadge/);
 });
