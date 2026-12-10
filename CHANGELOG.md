@@ -1,5 +1,11 @@
 # Versions de Sumatoni Time
 
+## 0.5.0-dev.3 — 10 décembre 2026
+
+- Retrait du repère de gestion global des paramètres, du graphique et des alertes. Le plafond contractuel et les budgets de projet restent les seuils de dépassement.
+- Libellés explicites : budget consommé prévu et budget restant prévu à l’échéance. Une projection partielle reste identifiée comme telle.
+- Conservation des anciennes valeurs en base, sans utilisation dans les alertes ni modification des prestations ou des calculs de prévision. Développement uniquement.
+
 ## 0.5.0-dev.2 — 10 décembre 2026
 
 - Objectifs et travail restant saisis en heures ou en euros ; conversions au tarif à distance/sur site de la fiche client. Les tarifs historiques des prestations sont conservés.

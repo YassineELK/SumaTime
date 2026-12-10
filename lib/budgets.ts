@@ -164,7 +164,7 @@ export function mutateBudget(db: DatabaseSync, actor: Member, body: Record<strin
   if(db.prepare('SELECT id FROM budget_projects WHERE contract_id=? AND ((start_date IS NOT NULL AND start_date<?) OR (end_date IS NOT NULL AND end_date>?))').get(id,start,end)) throw new BudgetError('Les projets datés doivent rester dans la période du contrat.');
   if(!['billable','actual'].includes(String(body.time_basis))) throw new BudgetError('Choisissez la base de temps.');
   if(old&&old.time_basis!==body.time_basis&&(db.prepare('SELECT 1 FROM budget_projects WHERE contract_id=?').get(id))) throw new BudgetError('La base de temps est verrouillée dès qu’un projet existe pour préserver ses estimations.');
-  const cap=money(body.cap),target=money(body.target),initial=money(body.opening),rate=body.future_rate===undefined?old?.future_rate_cents??null:money(body.future_rate),monthly=money(body.support_monthly);
+  const cap=money(body.cap),target=old?.target_cents??null,initial=money(body.opening),rate=body.future_rate===undefined?old?.future_rate_cents??null:money(body.future_rate),monthly=money(body.support_monthly);
   const supportBasis=String(body.support_basis??old?.support_basis??'amount'),supportRateKind=String(body.support_rate_kind??old?.support_rate_kind??'remote');
   if(!['amount','hours'].includes(supportBasis)||!['remote','onsite'].includes(supportRateKind)) throw new BudgetError('Unité ou tarif du support invalide.');
   const supportMinutes=minutes(body.support_monthly_minutes===undefined?old?.support_monthly_minutes:body.support_monthly_minutes);

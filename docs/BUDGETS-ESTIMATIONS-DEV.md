@@ -1,6 +1,6 @@
 # Budgets et projets — estimations et historique
 
-Version 0.5.0-dev.2, à valider dans l’environnement de développement avant toute promotion en production.
+Version 0.5.0-dev.3, à valider dans l’environnement de développement avant toute promotion en production.
 
 ## Saisie et tarifs
 
@@ -29,9 +29,9 @@ Le travail restant est une estimation à la date de révision. Les prestations s
 
 Prévision complète = consommé du contrat + support futur + travail restant des projets. Les projets prévus comptent avant leur première prestation ; leurs dates répartissent leur travail futur dans le graphique.
 
-Si un élément manque, la projection connue reste visible et tracée. Les éléments manquants sont nommés. La marge affichée est alors la marge **avant les éléments non estimés**, et non une disponibilité garantie. Une donnée inconnue n’est jamais présentée comme zéro ou comme une prévision complète.
+Si un élément manque, la projection connue reste visible et tracée. Les éléments manquants sont nommés. Le budget restant affiché est alors le budget restant **avant les éléments non estimés**, et non une disponibilité garantie. Pour une projection complète, les libellés distinguent le budget consommé prévu et le budget restant prévu à l’échéance. Une donnée inconnue n’est jamais présentée comme zéro ou comme une prévision complète.
 
-Les plafonds, repères et périodes saisis par le responsable sont conservés. Une correction de montant métier requiert sa confirmation ; la mise à jour ne remplace aucun montant réel par un exemple.
+Le repère de gestion global est retiré des paramètres, du graphique et des alertes. Les alertes de dépassement se basent sur le plafond du contrat et les budgets de projet. Les anciennes valeurs du repère restent conservées en base pour préserver l’historique ; elles ne sont plus utilisées. Les plafonds et périodes saisis par le responsable sont conservés. Une correction de montant métier requiert sa confirmation ; la mise à jour ne remplace aucun montant réel par un exemple.
 
 ## Prestataire et confidentialité
 
