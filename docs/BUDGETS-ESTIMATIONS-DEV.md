@@ -1,6 +1,6 @@
 # Budgets et projets — estimations et historique
 
-Version 0.5.0-dev.3, à valider dans l’environnement de développement avant toute promotion en production.
+Version 0.5.0-dev.4, à valider dans l’environnement de développement avant toute promotion en production.
 
 ## Saisie et tarifs
 
@@ -11,6 +11,12 @@ Le tarif du travail futur provient de la fiche client : à distance ou sur site,
 Le support mensuel se définit également en euros ou en heures. Une estimation de zéro signifie explicitement aucun travail futur. Une valeur manquante reste inconnue ; en mode euros uniquement, l’historique de trois mois complets peut servir de référence quand les conditions de fiabilité sont réunies.
 
 ## Consommé et reprise
+
+Un nouveau projet dont le début envisagé est strictement postérieur à la date de reprise du contrat démarre avec une reprise de zéro, calculée depuis ses prestations. Le formulaire ne demande pas de montant historique ; le serveur applique également cette règle. Revenir à une date antérieure ou égale à la reprise rend les options historiques disponibles avant création.
+
+Cette initialisation ne s’applique jamais à une modification de projet existant. Déplacer son début envisagé ne remet à zéro ni son montant de reprise, ni une reprise inconnue, ni ses prestations. Les heures réalisées depuis son démarrage alimentent le consommé même si le projet est postérieur à la reprise du contrat.
+
+Les prestations enregistrées avant le début envisagé restent comptabilisées. Un avertissement et un repère sur leur date permettent de les identifier. L’administrateur voit les écarts de son projet ; le prestataire est averti uniquement pour ses propres prestations. Une prestation future n’est pas assimilée à du temps déjà réalisé.
 
 Le consommé du contrat reste le solde de reprise plus les prestations depuis la date de reprise. La ventilation des anciens travaux dans les projets ne modifie pas une deuxième fois ce solde.
 

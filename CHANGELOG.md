@@ -1,5 +1,12 @@
 # Versions de Sumatoni Time
 
+## 0.5.0-dev.4 — 10 décembre 2026
+
+- Création simplifiée d’un projet démarrant après la reprise du contrat : historique initial à zéro, sans champ de reprise à saisir. Le serveur applique la même règle.
+- Conservation des reprises existantes, y compris inconnues, lors des changements de dates d’un projet.
+- Signalement des prestations antérieures au début envisagé, sans les retirer des consommés ni des prévisions. Le prestataire ne voit que ses propres écarts de dates.
+- Aucune migration ni modification automatique des prestations ou des reprises existantes. Développement uniquement.
+
 ## 0.5.0-dev.3 — 10 décembre 2026
 
 - Retrait du repère de gestion global des paramètres, du graphique et des alertes. Le plafond contractuel et les budgets de projet restent les seuils de dépassement.

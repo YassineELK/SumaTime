@@ -24,6 +24,10 @@ export function hoursSummary(a: BudgetAssignment, actual: number, ended: boolean
  const remaining = ended ? 0 : a.estimate_minutes == null ? null : Math.max(0,a.estimate_minutes-(actual-a.baseline_minutes));
  return {available:a.goal_minutes==null?null:a.goal_minutes-actual,goal:a.goal_minutes,actual,remaining,forecast:remaining == null ? null : actual+remaining,exhausted:!ended && remaining===0,reviewed_at:a.reviewed_at,version:a.version,comment:a.comment};
 }
+function beforeStartWarnings(rows: Pick<BudgetEntry,'date'>[], start: string|null, own=false): string[] {
+ const count=start?rows.filter(e=>e.date<start).length:0;
+ return count?[`${own?'Vous avez ':''}${count} prestation(s) avant le début envisagé du projet (${start}). Les heures restent comptabilisées.`]:[];
+}
 function records(db: DatabaseSync) {
  const contracts = db.prepare('SELECT * FROM budget_contracts ORDER BY start_date DESC,name').all() as BudgetContract[];
  const projects = db.prepare('SELECT * FROM budget_projects ORDER BY name').all() as BudgetProject[];
@@ -52,7 +56,7 @@ export function budgetState(db: DatabaseSync, actor: Member, today: string): Bud
   const goal=p.goal_basis==='hours'?hoursValue(p.goal_minutes,rate):p.goal_cents;
   const goalHours=p.goal_basis==='hours'?p.goal_minutes:goal==null||rate==null||rate===0?null:Math.round(goal*60/rate);
   let remainingMinutes:number|null=null;
-  const warnings:string[]=[];
+  const warnings:string[]=beforeStartWarnings(all,p.start_date);
   if(openingUnknown) warnings.push('Consommation antérieure du projet à préciser.');
   if(p.opening_source==='amount'&&historicalLinked>historicalCost) warnings.push('Les prestations historiques dépassent le montant de reprise du projet : vérifiez la ventilation.');
   if(missing) warnings.push(`${missing} prestation(s) sans tarif client historique.`);
@@ -79,7 +83,7 @@ export function budgetState(db: DatabaseSync, actor: Member, today: string): Bud
  if(current.role!=='admin') return {admin:false,calculated_at:new Date().toISOString(),projects:projectSummaries.filter(p=>p.assignments.some(a=>a.member_id===current.id)).map(p=>{
   const a=p.assignments.find(a=>a.member_id===current.id)!;
   const sum=(key:'goal'|'actual'|'remaining'|'forecast')=>p.assignments.some(a=>a.hours[key]==null)?null:p.assignments.reduce((n,a)=>n+a.hours[key]!,0);
-  return {time_basis:p.time_basis,id:p.id,name:p.name,client_id:p.client_id,client:p.client,status:p.status,start_date:p.start_date,end_date:p.end_date,version:p.version,own:a.hours,team:a.share_team?{goal:sum('goal'),actual:p.minutes,remaining:sum('remaining'),forecast:sum('remaining')==null?null:p.minutes+sum('remaining')!}:null,warnings:[...(a.hours.remaining==null?['Reste à faire à estimer.']:[]),...(a.hours.exhausted?['Estimation épuisée : signalez la fin du travail ou réévaluez le reste à faire.']:[]),...(days(a.reviewed_at.slice(0,10),today)>30&&!['done','cancelled'].includes(p.status)?['Estimation à réviser (plus de 30 jours).']:[])]};
+  return {time_basis:p.time_basis,id:p.id,name:p.name,client_id:p.client_id,client:p.client,status:p.status,start_date:p.start_date,end_date:p.end_date,version:p.version,own:a.hours,team:a.share_team?{goal:sum('goal'),actual:p.minutes,remaining:sum('remaining'),forecast:sum('remaining')==null?null:p.minutes+sum('remaining')!}:null,warnings:[...beforeStartWarnings(entries.filter(e=>e.project_id===p.id&&e.contract_id===p.contract_id&&e.member_id===current.id&&e.date<=today),p.start_date,true),...(a.hours.remaining==null?['Reste à faire à estimer.']:[]),...(a.hours.exhausted?['Estimation épuisée : signalez la fin du travail ou réévaluez le reste à faire.']:[]),...(days(a.reviewed_at.slice(0,10),today)>30&&!['done','cancelled'].includes(p.status)?['Estimation à réviser (plus de 30 jours).']:[])]};
  })};
  const periods=db.prepare('SELECT * FROM budget_periods ORDER BY start_date').all() as BudgetPeriod[];
  const summaries: ContractSummary[]=contracts.map(c=>{
@@ -188,8 +192,11 @@ export function mutateBudget(db: DatabaseSync, actor: Member, body: Record<strin
   const name=txt(body.name,'Le nom'),status=String(body.status),mode=String(body.forecast_mode);if(!['planned','active','done','cancelled'].includes(status)||!['amount','hours'].includes(mode)) throw new BudgetError('État ou mode de prévision invalide.');
   const start=body.start_date?date(body.start_date):null,end=body.end_date?date(body.end_date):null;
   if((start&&(start<c.start_date||start>c.end_date))||(end&&(end<c.start_date||end>c.end_date))||(start&&end&&start>end))throw new BudgetError('Les dates du projet doivent rester dans la période du contrat.');
-  const goal=money(body.goal),declaredOpening=money(body.opening),estimate=money(body.estimate);
-  const openingSource=String(body.opening_source??old?.opening_source??(declaredOpening===0?'entries':'amount'));
+  // A new project planned after takeover starts without an opening balance.
+  // Changing an existing project's dates must never reset its recorded history.
+  const startsAfterTakeover=!old&&start!=null&&start>c.opening_date;
+  const goal=money(body.goal),declaredOpening=startsAfterTakeover?0:body.opening===undefined&&old?old.opening_cents:money(body.opening),estimate=money(body.estimate);
+  const openingSource=startsAfterTakeover?'entries':String(body.opening_source??old?.opening_source??(declaredOpening===0?'entries':'amount'));
   const opening=openingSource==='entries'?0:declaredOpening;
   if(!['entries','amount'].includes(openingSource)) throw new BudgetError('Origine de l’historique invalide.');
   const goalBasis=String(body.goal_basis??old?.goal_basis??'amount'),source=String(body.estimate_source??old?.estimate_source??'team'),rateKind=String(body.rate_kind??old?.rate_kind??'remote');
@@ -205,7 +212,7 @@ export function mutateBudget(db: DatabaseSync, actor: Member, body: Record<strin
   db.prepare('UPDATE budget_projects SET opening_source=? WHERE id=?').run(openingSource,id);
   const baselineMinutes=(db.prepare('SELECT start,end FROM entries WHERE project_id=? AND date>=? AND date<=?').all(id,c.opening_date,today<c.end_date?today:c.end_date) as BudgetEntry[]).reduce((n,e)=>n+entryMinutes(e,c.time_basis),0);
   db.prepare('UPDATE budget_projects SET goal_basis=?,goal_minutes=?,estimate_source=?,estimate_minutes=?,baseline_minutes=?,rate_kind=? WHERE id=?').run(goalBasis,goalMinutes,source,estimateMinutes,baselineMinutes,rateKind,id);
-  audit(db,me.id,'project',id,old,{...body,id,baseline_cents:baseline},now);return {ok:true,id};
+  audit(db,me.id,'project',id,old,{...body,id,opening:opening==null?null:(opening/100).toFixed(2),opening_source:openingSource,baseline_cents:baseline},now);return {ok:true,id};
  }
  if(action==='removeAssignment') {
   const project=txt(body.project_id,'Le projet'),member=txt(body.member_id,'Le prestataire');
