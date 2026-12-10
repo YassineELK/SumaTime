@@ -2,7 +2,7 @@
 import { useRef, useState, type CSSProperties, type PointerEvent, type KeyboardEvent } from 'react';
 import { LockKeyhole, GripVertical } from 'lucide-react';
 import { adjustedRange, addDays, SLOT_HEIGHT, type CalendarGesture } from '@/lib/calendar';
-import { clockTime, duration, billedMinutes, locationLabel } from '@/lib/business';
+import { clockTime, duration, billedMinutes, peopleCount, locationLabel } from '@/lib/business';
 import type { Entry } from '@/lib/types';
 import { ticketBadge } from '@/lib/ticket-selection';
 type Change = { date: string; start: number; end: number };
@@ -46,9 +46,9 @@ export default function CalendarItem({ entry, lane, lanes, colorStyle, colored, 
  style={{...colorStyle,top:from/15*SLOT_HEIGHT,height:Math.max(20,(to-from)/15*SLOT_HEIGHT-2),left:`calc(${lane/lanes*100}% + 3px)`,width:`calc(${100/lanes}% - 6px)`,transform:drag?.active?`translateX(${drag.offsetX}px)`:undefined}}
  onPointerMove={move} onPointerUp={finish} onPointerCancel={()=>set(null)} onLostPointerCapture={()=>set(null)}>
  <button type="button" data-entry-id={entry.id} data-calendar-handle="body" className="calendar-event-body" onPointerDown={e=>down(e,'move')} onClick={()=>{if(Date.now()>blockClick.current)onOpen();}}
- title={`${entry.client} · ${entry.ticket}\n${entry.member} · ${locationLabel(entry.on_site)}\n${clockTime(from)}–${clockTime(to)} · ${duration(billedMinutes(from,to))} facturables`}
- aria-label={`${entry.billed?'Consulter':'Modifier'} ${entry.ticket}, ${entry.client}, ${clockTime(from)} à ${clockTime(to)}`}>
- <span>{!!entry.billed&&<LockKeyhole size={12}/>}{clockTime(from)}–{clockTime(to)}</span><span className="calendar-event-details"><strong>{entry.client}</strong><small>{entry.ticket}{team?' · '+entry.member:''} <span className={`ticket-source ${entry.ticket_source}`}>{ticketBadge(entry.ticket_source)}</span></small></span></button>
+ title={`${entry.client} · ${entry.ticket}\n${entry.member} · ${peopleCount(entry)} personne(s) · ${locationLabel(entry.on_site)}\n${clockTime(from)}–${clockTime(to)} · ${duration(billedMinutes(from,to)*peopleCount(entry))} facturables`}
+ aria-label={`${entry.billed?'Consulter':'Modifier'} ${entry.ticket}, ${entry.client}, ${clockTime(from)} à ${clockTime(to)}, ${entry.member}, ${peopleCount(entry)} personne(s)`}>
+ <span>{!!entry.billed&&<LockKeyhole size={12}/>}<span className="calendar-clock">{clockTime(from)}–{clockTime(to)}</span>{peopleCount(entry)>1&&<b className="calendar-people">{peopleCount(entry)} pers.</b>}</span><span className="calendar-event-details"><strong>{entry.client}</strong><small>{entry.ticket}{team||entry.member_kind==='company'?' · '+entry.member:''} <span className={`ticket-source ${entry.ticket_source}`}>{ticketBadge(entry.ticket_source)}</span></small></span></button>
  {!locked&&<><button type="button" data-entry-id={entry.id} data-calendar-handle="start" className="calendar-resize-handle start" aria-label={`Ajuster le début de ${entry.ticket}`} title="Début · glisser ou flèches haut/bas" onPointerDown={e=>down(e,'start',true)} onKeyDown={e=>key(e,'start')}/><button type="button" data-entry-id={entry.id} data-calendar-handle="end" className="calendar-resize-handle end" aria-label={`Ajuster la fin de ${entry.ticket}`} title="Fin · glisser ou flèches haut/bas" onPointerDown={e=>down(e,'end',true)} onKeyDown={e=>key(e,'end')}/><button type="button" data-entry-id={entry.id} data-calendar-handle="move" className="calendar-move-handle" aria-label={`Déplacer ${entry.ticket}`} title="Déplacer · glisser ou flèches" onPointerDown={e=>down(e,'move',true)} onKeyDown={e=>key(e,'move')}><GripVertical size={12}/></button></>}
  </div>;
 }

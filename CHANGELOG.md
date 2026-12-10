@@ -1,5 +1,14 @@
 # Versions de Sumatoni Time
 
+## 0.6.0-dev.1 — Activités en entreprise — Développement uniquement
+
+- Saisie administrateur au nom d’un intervenant ou d’une entreprise prestataire, sans compte de connexion pour les entreprises.
+- Effectif par activité : un créneau de 3 heures avec 3 personnes représente 9 heures. L’arrondi au quart supérieur est appliqué par personne, puis multiplié par l’effectif dans les budgets, montants et exports.
+- Activités simultanées autorisées pour une entreprise ou des intervenants différents ; les chevauchements restent interdits pour une même personne. Aucun contrôle de capacité globale des entreprises.
+- Calendrier, modification et relevés indiquent l’effectif ; les horaires restent ceux du créneau. Le forfait de déplacement reste unique par entreprise, client et jour.
+- L’identité du prestataire est conservée lors d’une modification ; le créateur de la saisie est enregistré séparément. Prestations facturées et droits existants restent protégés.
+- Migrations additives : les prestations existantes gardent un effectif de 1 et les comptes existants restent individuels. Aucune mise en production.
+
 ## 0.5.0 — 10 décembre 2026
 
 - Version de livraison regroupant les itérations budgets et projets validées : estimations en heures ou euros, tarifs clients existants, consommé historique et prévision incluant le travail restant.

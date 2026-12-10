@@ -1,9 +1,10 @@
+import {entryParticipant,NO_PERSON_OVERLAP,ParticipantError} from '@/lib/participants';
 import { BudgetError, setEntryProject } from '@/lib/budgets';
 import { getMember, checkOrigin, AuthError } from '@/lib/auth';
 import { sqlite, transaction } from '@/db/raw';
 import { amountCents, serviceAmount } from '@/lib/pricing';
 import { database } from '@/db/raw';
-import { billedMinutes, brusselsToday, clockTime, csv, locationLabel, parseTime, validDate } from '@/lib/business';
+import { billableMinutes, realMinutes, peopleCount, brusselsToday, clockTime, csv, locationLabel, parseTime, validDate } from '@/lib/business';
 import type { Member, Entry } from '@/lib/types';
 import { exportFilename, type ExportKind } from '@/lib/export-filename';
 import { clientStatement } from '@/lib/client-export';
@@ -46,7 +47,7 @@ function filters(url: URL, member: Member) {
 }
 async function entriesFor(url: URL, member: Member) {
   const f = filters(url, member);
-  const result = await database().prepare(`SELECT e.*, bp.name AS project_name, c.name AS client, m.name AS member, ${providerRateColumn},
+  const result = await database().prepare(`SELECT e.*, bp.name AS project_name, c.name AS client, m.name AS member,m.kind AS member_kind, ${providerRateColumn},
     CASE WHEN e.on_site=1 AND e.id=COALESCE((SELECT a.id FROM entries a WHERE a.id=td.anchor_entry_id AND a.on_site=1 AND a.member_id=e.member_id AND a.client_id=e.client_id AND a.date=e.date), (SELECT t.id FROM entries t WHERE t.member_id=e.member_id AND t.client_id=e.client_id AND t.date=e.date AND t.on_site=1 ORDER BY t.created_at,t.id LIMIT 1)) THEN 1 ELSE 0 END AS travel_counted,
     CASE WHEN e.on_site=1 AND e.id=COALESCE((SELECT a.id FROM entries a WHERE a.id=td.anchor_entry_id AND a.on_site=1 AND a.member_id=e.member_id AND a.client_id=e.client_id AND a.date=e.date), (SELECT t.id FROM entries t WHERE t.member_id=e.member_id AND t.client_id=e.client_id AND t.date=e.date AND t.on_site=1 ORDER BY t.created_at,t.id LIMIT 1)) THEN td.fee_cents ELSE 0 END AS travel_cents
     FROM entries e JOIN clients c ON c.id=e.client_id JOIN members m ON m.id=e.member_id
@@ -56,7 +57,7 @@ async function entriesFor(url: URL, member: Member) {
   return { rows: result.results.map(row => visibleEntry(row, member.role)), ...f };
 }
 function fail(error: unknown) {
-  if (error instanceof HttpError || error instanceof AuthError || error instanceof BudgetError) return response({ error: error.message, ...('code' in error && error.code ? { code: error.code } : {}) }, error.status);
+  if (error instanceof HttpError || error instanceof AuthError || error instanceof BudgetError || error instanceof ParticipantError) return response({ error: error.message, ...('code' in error && error.code ? { code: error.code } : {}) }, error.status);
   console.error('Time API failure', error instanceof Error ? error.message : 'unknown');
   return response({ error: 'Le service est momentanément indisponible. Vos champs sont conservés ; réessayez.' }, 503);
 }
@@ -95,8 +96,8 @@ export async function GET(request: Request) {
         for (const row of rows) {
           const key = row.client_id + ':' + row.member_id + ':' + String(row.on_site);
           const item = groups.get(key) || { client: row.client, member: row.member, mode: locationLabel(row.on_site), real: 0, bill: 0, count: 0, amount: 0, missingRate: false, travel: 0, missingFee: false, trips: 0 };
-          item.real += row.end - row.start; item.bill += billedMinutes(row.start, row.end); item.count++;
-          const amount = serviceAmount(row.start, row.end, (member.role === 'admin' ? row.hourly_rate_cents : row.provider_rate_cents ?? null));
+          item.real += realMinutes(row); item.bill += billableMinutes(row); item.count++;
+          const amount = serviceAmount(row.start, row.end, (member.role === 'admin' ? row.hourly_rate_cents : row.provider_rate_cents ?? null),peopleCount(row));
           item.amount += amount || 0; item.missingRate ||= amount === null;
           item.travel += row.travel_cents || 0; item.missingFee ||= row.travel_counted === 1 && row.travel_cents === null; item.trips += row.travel_counted;
           groups.set(key, item);
@@ -104,13 +105,13 @@ export async function GET(request: Request) {
         table = [['Client', 'Prestataire', 'Mode de prestation', 'Prestations', 'Minutes réelles', 'Minutes facturables', 'Heures facturables', member.role === 'admin' ? 'Montant prestations EUR' : 'Montant prestataire EUR HT', 'Déplacements', 'Forfait prestataire EUR'], ...[...groups.values()].map(g => [g.client, g.member, g.mode, g.count, g.real, g.bill, (g.bill / 60).toFixed(2).replace('.', ','), g.missingRate ? '' : (g.amount / 100).toFixed(2).replace('.', ','), g.trips, g.missingFee ? '' : (g.travel / 100).toFixed(2).replace('.', ',')])];
       } else {
         const rate = (e: Entry) => member.role === 'admin' ? e.hourly_rate_cents : e.provider_rate_cents ?? null;
-        table = [['ID', 'Client', 'Ticket', 'Source ticket', 'Prestataire', 'Date', 'Début', 'Fin', 'Description', 'Minutes réelles', 'Minutes facturables', 'Heures facturables', 'Statut', 'Mode de prestation', member.role === 'admin' ? 'Tarif horaire EUR' : 'Tarif prestataire EUR HT', member.role === 'admin' ? 'Montant prestations EUR' : 'Montant prestataire EUR HT', 'Déplacement compté', 'Forfait prestataire EUR'], ...rows.map(e => [e.id, e.client, e.ticket, e.ticket_source === 'glpi' ? 'GLPI vérifié' : e.ticket_source === 'pending' ? PENDING_TICKET_LABEL : 'Historique', e.member, e.date, clockTime(e.start), clockTime(e.end), e.description, e.end - e.start, billedMinutes(e.start, e.end), (billedMinutes(e.start, e.end) / 60).toFixed(2).replace('.', ','), e.billed ? 'Facturé' : 'À facturer', locationLabel(e.on_site), rate(e) === null ? '' : (rate(e)! / 100).toFixed(2).replace('.', ','), serviceAmount(e.start, e.end, rate(e)) === null ? '' : (serviceAmount(e.start, e.end, rate(e))! / 100).toFixed(2).replace('.', ','), e.travel_counted ? 'Oui' : 'Non', e.travel_cents === null ? '' : (e.travel_cents / 100).toFixed(2).replace('.', ',')])];
+        table = [['ID', 'Client', 'Ticket', 'Source ticket', 'Prestataire', 'Date', 'Début', 'Fin', 'Description', 'Minutes réelles', 'Minutes facturables', 'Heures facturables', 'Statut', 'Mode de prestation', member.role === 'admin' ? 'Tarif horaire EUR' : 'Tarif prestataire EUR HT', member.role === 'admin' ? 'Montant prestations EUR' : 'Montant prestataire EUR HT', 'Déplacement compté', 'Forfait prestataire EUR','Personnes'], ...rows.map(e => [e.id, e.client, e.ticket, e.ticket_source === 'glpi' ? 'GLPI vérifié' : e.ticket_source === 'pending' ? PENDING_TICKET_LABEL : 'Historique', e.member, e.date, clockTime(e.start), clockTime(e.end), e.description, realMinutes(e), billableMinutes(e), (billableMinutes(e) / 60).toFixed(2).replace('.', ','), e.billed ? 'Facturé' : 'À facturer', locationLabel(e.on_site), rate(e) === null ? '' : (rate(e)! / 100).toFixed(2).replace('.', ','), serviceAmount(e.start, e.end, rate(e),peopleCount(e)) === null ? '' : (serviceAmount(e.start, e.end, rate(e),peopleCount(e))! / 100).toFixed(2).replace('.', ','), e.travel_counted ? 'Oui' : 'Non', e.travel_cents === null ? '' : (e.travel_cents / 100).toFixed(2).replace('.', ','),peopleCount(e)])];
       }
       return new Response(csv(table), { headers: { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': `attachment; filename="${exportFilename({kind: kind as ExportKind, from, to, clientName: selectedClient?.name, partnerName})}"`, 'Cache-Control': 'no-store' } });
     }
     const [clients, members] = await Promise.all([
       db.prepare(member.role === 'admin' ? 'SELECT * FROM clients ORDER BY active DESC, name COLLATE NOCASE' : 'SELECT id,name,active,color,glpi_entity_id,NULL AS hourly_rate_cents,NULL AS onsite_hourly_rate_cents FROM clients ORDER BY active DESC,name COLLATE NOCASE').all(),
-      member.role === 'admin' ? db.prepare(`SELECT m.id,m.user_id,m.email,m.name,m.role,m.active,m.travel_fee_cents,COALESCE(a.provider,CASE WHEN ei.member_id IS NOT NULL THEN 'entra' END) AS provider,a.login,ei.tenant_id AS entra_tenant_id,ei.object_id AS entra_object_id FROM members m LEFT JOIN accounts a ON a.member_id=m.id LEFT JOIN entra_identities ei ON ei.member_id=m.id ORDER BY m.name COLLATE NOCASE`).all() : Promise.resolve({ results: [member] }),
+      member.role === 'admin' ? db.prepare(`SELECT m.id,m.user_id,CASE WHEN m.kind='company' THEN '' ELSE m.email END AS email,m.name,m.kind,m.role,m.active,m.travel_fee_cents,COALESCE(a.provider,CASE WHEN ei.member_id IS NOT NULL THEN 'entra' END) AS provider,a.login,ei.tenant_id AS entra_tenant_id,ei.object_id AS entra_object_id FROM members m LEFT JOIN accounts a ON a.member_id=m.id LEFT JOIN entra_identities ei ON ei.member_id=m.id ORDER BY m.name COLLATE NOCASE`).all() : Promise.resolve({ results: [member] }),
     ]);
     return response({ me: member, clients: clients.results, members: members.results, entries: rows });
   } catch (error) { return fail(error); }
@@ -128,7 +129,14 @@ export async function POST(request: Request) {
     const { member } = await membership();
     const db = database();
     const now = new Date().toISOString();
-    if (body.action === 'client') {
+    if(body.action==='company') {
+      admin(member);const name=text(body.name,'Le nom de l’entreprise',100),id=body.id?text(body.id,'L’entreprise'):crypto.randomUUID();
+      transaction(tx=>{if(!tx.prepare("SELECT 1 FROM members WHERE id=? AND role='admin' AND active=1").get(member.id))throw new HttpError('Accès administrateur requis.',403);
+        if(tx.prepare("SELECT 1 FROM members WHERE kind='company' AND lower(name)=lower(?) AND id<>?").get(name,id))throw new HttpError('Cette entreprise existe déjà.',409);
+        if(body.id){if(!tx.prepare("UPDATE members SET name=? WHERE id=? AND kind='company'").run(name,id).changes)throw new HttpError('Entreprise introuvable.',404);}
+        else tx.prepare("INSERT INTO members(id,email,name,kind,role,active,created_at) VALUES(?,?,?,'company','partner',1,?)").run(id,'company.'+id+'@sumatime.invalid',name,now);
+      });return response({ok:true,id});
+    } else if (body.action === 'client') {
       admin(member);
       const name = text(body.name, 'Le nom du client');
       const result = await db.prepare('INSERT INTO clients (id,name,active) SELECT ?,?,1 WHERE NOT EXISTS (SELECT 1 FROM clients WHERE lower(name)=lower(?))').bind(crypto.randomUUID(), name, name).run();
@@ -173,7 +181,7 @@ export async function POST(request: Request) {
       const existing = await db.prepare('SELECT * FROM entries WHERE id=?').bind(id).first<Entry>();
       if (!existing || (existing.member_id !== member.id && member.role !== 'admin')) throw new HttpError('Prestation inaccessible.', 403);
       if (existing.billed) throw new HttpError('Cette prestation est facturée. Un administrateur doit d’abord la rouvrir.', 409);
-      const overlap = 'NOT EXISTS (SELECT 1 FROM entries WHERE member_id=? AND date=? AND start<? AND end>? AND id<>?)';
+      const overlap = NO_PERSON_OVERLAP;
       const result = transaction(tx => tx.prepare(`UPDATE entries SET date=?,start=?,end=?,updated_at=?,version=version+1 WHERE id=? AND version=? AND billed=0 AND ${overlap}`).run(date, start, end, now, id, body.version, existing.member_id, date, end, start, id));
       if (!result.changes) throw new HttpError('Ce créneau chevauche une prestation existante, ou la ligne a été modifiée. Actualisez la liste avant de réessayer.', 409);
       return response({ ok: true, version: body.version + 1 });
@@ -194,6 +202,7 @@ export async function POST(request: Request) {
       if (!existing && body.on_site === null) throw new HttpError('Indiquez le mode de prestation.');
       const onSite = body.on_site === undefined ? (existing ? existing.on_site : 0) : body.on_site === null ? null : Number(body.on_site);
       if (existing && existing.member_id !== member.id && member.role !== 'admin') throw new HttpError('Prestation inaccessible.', 403);
+      const participant=entryParticipant(sqlite(),member,body,existing);
       const claimedSource = body.ticket_source as TicketSource | undefined;
       const claimedGlpiId = body.glpi_ticket_id;
       const claimedTicket = claimedSource === 'pending' && claimedGlpiId == null ? PENDING_TICKET_LABEL
@@ -201,7 +210,7 @@ export async function POST(request: Request) {
           : claimedSource === 'legacy' && claimedGlpiId == null ? submittedTicket : '';
       if (existing && !body.version) {
         if (body.project_id !== undefined && (body.project_id || null) !== (existing.project_id || null)) throw new HttpError('Ce brouillon a déjà été enregistré avec un autre rattachement.',409);
-        if (existing.member_id === member.id && existing.client_id === clientId && existing.ticket === claimedTicket && existing.ticket_source === claimedSource && existing.glpi_ticket_id === (claimedGlpiId ?? null) && existing.date === date && existing.start === start && existing.end === end && existing.description === description && existing.on_site === onSite) return response({ ok: true });
+        if (existing.member_id === participant.id && (existing.people_count??1)===participant.people_count && (existing.recorded_by_member_id===member.id||existing.member_id===member.id) && existing.client_id === clientId && existing.ticket === claimedTicket && existing.ticket_source === claimedSource && existing.glpi_ticket_id === (claimedGlpiId ?? null) && existing.date === date && existing.start === start && existing.end === end && existing.description === description && existing.on_site === onSite) return response({ ok: true });
         throw new HttpError('Cet enregistrement existe déjà. Actualisez la liste.', 409);
       }
       if (body.version && !existing) throw new HttpError('Cette prestation a été supprimée. Actualisez la liste.', 409);
@@ -225,23 +234,24 @@ export async function POST(request: Request) {
       const client = await db.prepare('SELECT active,glpi_entity_id,hourly_rate_cents,onsite_hourly_rate_cents FROM clients WHERE id=?').bind(clientId).first<{ active: number; glpi_entity_id: number | null; hourly_rate_cents: number | null; onsite_hourly_rate_cents: number | null }>();
       if (verifiedEntity !== null && (!client || !client.active || client.glpi_entity_id !== verifiedEntity)) throw new AuthError('Le ticket GLPI ne correspond plus au client actif sélectionné.', 409, { code: 'TICKET_CLIENT_MISMATCH', retryable: false, preserveOperation: true });
       if (!client || (!client.active && existing?.client_id !== clientId)) throw new HttpError('Choisissez un client actif.');
-      const owner = existing?.member_id || member.id;
-      const overlap = 'NOT EXISTS (SELECT 1 FROM entries WHERE member_id=? AND date=? AND start<? AND end>? AND id<>?)';
+      const owner = participant.id;
+      const overlap = NO_PERSON_OVERLAP;
       const hourlyRate = existing && existing.client_id === clientId && existing.on_site === onSite ? existing.hourly_rate_cents : onSite === null ? null : onSite ? client.onsite_hourly_rate_cents ?? client.hourly_rate_cents : client.hourly_rate_cents;
       const result = transaction(tx => {
+        entryParticipant(tx,member,body,existing);
         if (verifiedEntity !== null && !tx.prepare('SELECT id FROM clients WHERE id=? AND active=1 AND glpi_entity_id=?').get(clientId, verifiedEntity)) throw new AuthError('Le ticket GLPI ne correspond plus au client actif sélectionné.', 409, { code: 'TICKET_CLIENT_MISMATCH', retryable: false, preserveOperation: true });
         if (!existing) {
           const live = tx.prepare('SELECT * FROM entries WHERE id=?').get(id) as Entry | undefined;
           if (live) {
-            if ((body.project_id === undefined || (live.project_id??null)===(body.project_id||null)) && live.member_id === owner && live.client_id === clientId && live.ticket === ticket && live.ticket_source === ticketSource && live.glpi_ticket_id === glpiTicketId && live.date === date && live.start === start && live.end === end && live.description === description && live.on_site === onSite) return { meta: { changes: 1 } };
+            if ((body.project_id === undefined || (live.project_id??null)===(body.project_id||null)) && live.member_id === owner && (live.people_count??1)===participant.people_count && (live.recorded_by_member_id===member.id||owner===member.id) && live.client_id === clientId && live.ticket === ticket && live.ticket_source === ticketSource && live.glpi_ticket_id === glpiTicketId && live.date === date && live.start === start && live.end === end && live.description === description && live.on_site === onSite) return { meta: { changes: 1 } };
             throw new HttpError('Cet enregistrement existe déjà. Actualisez la liste.', 409);
           }
         }
         const clientGuard = verifiedEntity === null ? '1=1' : 'EXISTS (SELECT 1 FROM clients WHERE id=? AND active=1 AND glpi_entity_id=?)';
         const guardValues = verifiedEntity === null ? [] : [clientId, verifiedEntity];
         const changed = existing
-          ? tx.prepare(`UPDATE entries SET client_id=?,ticket=?,ticket_title=?,ticket_source=?,glpi_ticket_id=?,date=?,start=?,end=?,description=?,on_site=?,hourly_rate_cents=?,updated_at=?,version=version+1 WHERE id=? AND version=? AND billed=0 AND ${clientGuard} AND ${overlap}`).run(clientId, ticket, ticketTitle, ticketSource, glpiTicketId, date, start, end, description, onSite, hourlyRate, now, id, body.version, ...guardValues, owner, date, end, start, id)
-          : tx.prepare(`INSERT INTO entries (id,member_id,client_id,ticket,ticket_title,ticket_source,glpi_ticket_id,date,start,end,description,on_site,hourly_rate_cents,billed,version,created_at,updated_at) SELECT ?,?,?,?,?,?,?,?,?,?,?,?,?,0,1,?,? WHERE ${clientGuard} AND ${overlap}`).run(id, owner, clientId, ticket, ticketTitle, ticketSource, glpiTicketId, date, start, end, description, onSite, hourlyRate, now, now, ...guardValues, owner, date, end, start, id);
+          ? tx.prepare(`UPDATE entries SET client_id=?,ticket=?,ticket_title=?,ticket_source=?,glpi_ticket_id=?,date=?,start=?,end=?,description=?,on_site=?,hourly_rate_cents=?,people_count=?,updated_at=?,version=version+1 WHERE id=? AND version=? AND billed=0 AND ${clientGuard} AND ${overlap}`).run(clientId, ticket, ticketTitle, ticketSource, glpiTicketId, date, start, end, description, onSite, hourlyRate, participant.people_count, now, id, body.version, ...guardValues, owner, date, end, start, id)
+          : tx.prepare(`INSERT INTO entries (id,member_id,client_id,ticket,ticket_title,ticket_source,glpi_ticket_id,date,start,end,description,on_site,hourly_rate_cents,people_count,recorded_by_member_id,billed,version,created_at,updated_at) SELECT ?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,0,1,?,? WHERE ${clientGuard} AND ${overlap}`).run(id, owner, clientId, ticket, ticketTitle, ticketSource, glpiTicketId, date, start, end, description, onSite, hourlyRate, participant.people_count, member.id, now, now, ...guardValues, owner, date, end, start, id);
         if (changed.changes && body.project_id !== undefined) setEntryProject(tx, member, id, body.project_id);
         if (changed.changes && onSite === 1) tx.prepare('INSERT OR IGNORE INTO travel_days (member_id,client_id,date,fee_cents,anchor_entry_id) SELECT ?,?,?,travel_fee_cents,? FROM members WHERE id=?').run(owner, clientId, date, id, owner);
         return { meta: { changes: Number(changed.changes) } };

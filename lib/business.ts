@@ -14,3 +14,8 @@ export function csvCell(value: unknown) {
   return '"' + str.replaceAll('"', '""') + '"';
 }
 export function csv(rows: unknown[][]) { return '\ufeff' + rows.map(row => row.map(csvCell).join(';')).join('\r\n'); }
+
+export type ActivityTime = {start:number;end:number;people_count?:number};
+export function peopleCount(entry: Pick<ActivityTime,'people_count'>) { return entry.people_count ?? 1; }
+export function realMinutes(entry: ActivityTime) { return (entry.end-entry.start)*peopleCount(entry); }
+export function billableMinutes(entry: ActivityTime) { return billedMinutes(entry.start,entry.end)*peopleCount(entry); }

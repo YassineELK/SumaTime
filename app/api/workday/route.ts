@@ -38,6 +38,7 @@ export async function POST(request: Request) {
     if (!body || typeof body !== 'object' || Array.isArray(body)) throw new AuthError('Formulaire invalide.');
     const now = Date.now();
     if (body.action === 'start') {
+      if((body.member_id!==undefined&&body.member_id!==me.id)||(body.people_count!==undefined&&body.people_count!==1))throw new AuthError('Le chronomètre est réservé à votre propre intervention. Utilisez la saisie de prestation pour une équipe.');
       if (typeof body.id !== 'string' || !/^[a-f0-9-]{36}$/.test(body.id)) throw new AuthError('Identifiant invalide.');
       if (typeof body.client_id !== 'string' || typeof body.description !== 'string' || body.description.length > 2000 || typeof body.on_site !== 'boolean') throw new AuthError('Choisissez un client, un ticket et le mode de prestation.');
       const existing = current(me.id);
@@ -98,6 +99,7 @@ export async function POST(request: Request) {
             if (db.prepare('SELECT id FROM entries WHERE member_id=? AND date=? AND start<? AND end>?').get(me.id, segment.date, segment.end, segment.start)) throw new AuthError(`Un créneau du ${segment.date} chevauche une prestation existante. Corrigez le relevé ou saisissez les horaires manuellement. Le chronomètre est conservé.`, 409);
             const id = crypto.randomUUID(); ids.push(id);
             db.prepare('INSERT INTO entries (id,member_id,client_id,ticket,ticket_title,ticket_source,glpi_ticket_id,date,start,end,description,billed,on_site,hourly_rate_cents,version,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,0,?,?,1,?,?)').run(id,me.id,timer.client_id,timer.ticket,timer.ticket_title ?? null,timer.ticket_source,timer.glpi_ticket_id,segment.date,segment.start,segment.end,body.description,timer.on_site,rate,created,created);
+            db.prepare('UPDATE entries SET recorded_by_member_id=? WHERE id=?').run(me.id,id);
             if (timer.project_id) setEntryProject(db,me,id,timer.project_id);
             if (timer.on_site) db.prepare('INSERT OR IGNORE INTO travel_days (member_id,client_id,date,fee_cents,anchor_entry_id) SELECT ?,?,?,travel_fee_cents,? FROM members WHERE id=?').run(me.id,timer.client_id,segment.date,id,me.id);
           }

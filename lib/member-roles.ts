@@ -3,7 +3,7 @@ import { AuthError } from './auth';
 import type { Member } from './types';
 
 type Role = Member['role'];
-type Target = { role: Role; active: number };
+type Target = { kind?:string;role: Role; active: number };
 export function changeMemberRole(actorId: string, memberId: unknown, role: unknown, expectedRole: unknown) {
   if (typeof memberId !== 'string' || !memberId || memberId.length > 100 ||
       typeof role !== 'string' || !['admin', 'partner'].includes(role) ||
@@ -12,10 +12,11 @@ export function changeMemberRole(actorId: string, memberId: unknown, role: unkno
   }
   return transaction(db => {
     // Recheck after any asynchronous authentication: concurrent demotion wins.
-    const actor = db.prepare('SELECT role,active FROM members WHERE id=?').get(actorId) as Target | undefined;
+    const actor = db.prepare('SELECT role,active,kind FROM members WHERE id=?').get(actorId) as Target | undefined;
     if (actor?.role !== 'admin' || !actor.active) throw new AuthError('Action réservée à l’administrateur.', 403);
     if (actorId === memberId) throw new AuthError('Un autre administrateur doit modifier votre rôle.', 403);
-    const target = db.prepare('SELECT role,active FROM members WHERE id=?').get(memberId) as Target | undefined;
+    const target = db.prepare('SELECT role,active,kind FROM members WHERE id=?').get(memberId) as Target | undefined;
+    if(target?.kind==='company')throw new AuthError('Une entreprise prestataire ne dispose pas de compte de connexion.');
     if (!target) throw new AuthError('Membre introuvable.', 404);
     if (target.role !== expectedRole) throw new AuthError('Ce rôle a déjà été modifié. Actualisez l’équipe avant de réessayer.', 409);
     if (target.role === role) return false;

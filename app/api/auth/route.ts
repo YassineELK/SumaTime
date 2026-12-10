@@ -111,6 +111,7 @@ export async function POST(request: Request) {
       return reply({ ok: true, changed });
     }
     if (body.action === 'entraLink') {
+      if(db.prepare("SELECT 1 FROM members WHERE id=? AND kind='company'").get(clean(body.id)))throw new AuthError('Une entreprise prestataire ne dispose pas de compte Microsoft.');
       linkEntraIdentity(clean(body.id), body.tenantId, body.objectId, me.id);
       return reply({ ok: true });
     }
@@ -144,7 +145,8 @@ export async function POST(request: Request) {
       if (!name || !login || (provider === 'ldap' && !/^[a-z0-9._@\\-]+$/i.test(login))) throw new AuthError('Nom et identifiant valides obligatoires.');
       const hash = provider === 'local' ? await hashPassword(password(body.password)) : null;
       transaction(tx => {
-        const existing = tx.prepare('SELECT id FROM members WHERE email=?').get(address) as { id: string } | undefined;
+        const existing = tx.prepare('SELECT id,kind FROM members WHERE email=?').get(address) as { id: string;kind:string } | undefined;
+        if(existing?.kind==='company')throw new AuthError('Une entreprise prestataire ne dispose pas de compte de connexion.');
         if (tx.prepare('SELECT 1 FROM accounts WHERE login=? OR member_id=?').get(login, existing?.id || '')) throw new AuthError('Ce compte existe déjà.', 409);
         const id = existing?.id || crypto.randomUUID();
         if (!existing) tx.prepare("INSERT INTO members (id,email,name,role,active,created_at) VALUES (?,?,?,'partner',1,?)").run(id, address, name, new Date().toISOString());

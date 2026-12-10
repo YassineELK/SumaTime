@@ -9,3 +9,6 @@
 .budget-cards-many .budget-card strong{font-size:clamp(20px,1.8vw,27px)}
 
 .budget-table td .budget-date-warning{color:#8c641b;font-size:11px;font-weight:600;margin-top:5px}
+.participant-fields{display:grid;grid-template-columns:1fr 1fr;gap:15px}.participant-fields label{min-width:0}.participant-fields small{display:block;color:var(--muted);font-size:11px;line-height:1.6;margin-top:6px}.company-directory{display:grid;gap:15px;margin-top:28px}.company-directory>.management-grid{margin-top:0}.company-directory>p{font-size:13px;color:var(--muted)}.calendar-people{font-size:10px;font-weight:700;white-space:nowrap;margin-left:4px}.staffing-note{margin-top:8px}@media(max-width:600px){.participant-fields{grid-template-columns:1fr}}
+
+.calendar-event-body>span:first-child{width:100%;min-width:0}.calendar-clock{min-width:0;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.calendar-people{flex-shrink:0}

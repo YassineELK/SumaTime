@@ -41,6 +41,7 @@ export function sqlite() {
     if (!(db.prepare('PRAGMA table_info(budget_projects)').all() as {name:string}[]).some(c=>c.name==='goal_basis')) db.exec(readFileSync(resolve('drizzle/0013_budget_estimates.sql'), 'utf8'));
     if (!(db.prepare('PRAGMA table_info(budget_projects)').all() as {name:string}[]).some(c=>c.name==='opening_source')) db.exec(readFileSync(resolve('drizzle/0014_budget_history.sql'), 'utf8'));
     if (!(db.prepare('PRAGMA table_info(budget_contracts)').all() as {name:string}[]).some(c=>c.name==='support_basis')) db.exec(readFileSync(resolve('drizzle/0015_budget_support.sql'), 'utf8'));
+    if (!(db.prepare('PRAGMA table_info(members)').all() as {name:string}[]).some(c=>c.name==='kind')) db.exec(readFileSync(resolve('drizzle/0016_company_activities.sql'), 'utf8'));
     db.exec('COMMIT');
   } catch (error) { db.exec('ROLLBACK'); throw error; }
   db.exec(`CREATE TABLE IF NOT EXISTS accounts (
@@ -53,6 +54,7 @@ export function sqlite() {
     CREATE TABLE IF NOT EXISTS login_limits (key TEXT PRIMARY KEY, attempts INTEGER NOT NULL, until INTEGER NOT NULL);`);
   db.exec(readFileSync(resolve('drizzle/0008_entra_auth.sql'), 'utf8'));
   db.exec(readFileSync(resolve('drizzle/0009_entra_provision.sql'), 'utf8'));
+  db.exec(readFileSync(resolve('drizzle/0017_company_accounts.sql'), 'utf8'));
   db.exec(readFileSync(resolve('drizzle/0010_member_role_events.sql'), 'utf8'));
   db.exec(readFileSync(resolve('drizzle/0011_provider_rates.sql'), 'utf8'));
   db.exec(`CREATE TABLE IF NOT EXISTS glpi_creations (

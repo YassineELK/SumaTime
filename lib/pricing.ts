@@ -7,4 +7,4 @@ export function amountCents(value: unknown): number | null {
 }
 export function amountInput(cents: number | null | undefined) { return cents == null ? '' : (cents / 100).toFixed(2); }
 export function euro(cents: number | null | undefined) { return cents == null ? 'Non renseigné' : (cents / 100).toLocaleString('fr-BE', { style: 'currency', currency: 'EUR' }); }
-export function serviceAmount(start: number, end: number, hourlyRate: number | null) { return hourlyRate === null ? null : Math.round(billedMinutes(start, end) * hourlyRate / 60); }
+export function serviceAmount(start: number, end: number, hourlyRate: number | null, people = 1) { return hourlyRate === null ? null : Math.round(billedMinutes(start, end) * people * hourlyRate / 60); }

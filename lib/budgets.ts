@@ -1,5 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite';
-import { billedMinutes, validDate } from './business';
+import { validDate, billableMinutes, realMinutes } from './business';
 import { amountCents } from './pricing';
 import type { Member } from './types';
 import type { BudgetContract, BudgetProject, BudgetAssignment, BudgetEntry, BudgetPeriod, BudgetState, ContractSummary, ProjectSummary, HoursSummary } from './budget-types';
@@ -12,7 +12,7 @@ const minutes = (v: unknown): number | null => { if (v == null || v === '') retu
 const live = (db: DatabaseSync, id: string, admin = false) => { const m = db.prepare('SELECT * FROM members WHERE id=? AND active=1').get(id) as Member | undefined; if (!m) throw new BudgetError('Reconnectez-vous.', 401); if (admin && m.role !== 'admin') throw new BudgetError('Accès administrateur requis.', 403); return m; };
 const audit = (db: DatabaseSync, actor: string, kind: string, id: string, before: unknown, after: unknown, now: string) => db.prepare('INSERT INTO budget_events(kind,entity_id,actor_id,before_json,after_json,created_at) VALUES(?,?,?,?,?,?)').run(kind,id,actor,JSON.stringify(before ?? null),JSON.stringify(after ?? null),now);
 function optimistic(value: {version: number} | undefined, body: Record<string, unknown>) { if (value && value.version !== body.version) throw new BudgetError('Ces données ont changé. Actualisez avant de réessayer.', 409); if (!value && body.version != null) throw new BudgetError('Élément introuvable.',404); }
-export function entryMinutes(e: Pick<BudgetEntry,'start'|'end'>, basis: BudgetContract['time_basis']) { return basis === 'billable' ? billedMinutes(e.start,e.end) : e.end-e.start; }
+export function entryMinutes(e: Pick<BudgetEntry,'start'|'end'|'people_count'>, basis: BudgetContract['time_basis']) { return basis === 'billable' ? billableMinutes(e) : realMinutes(e); }
 export function entryCost(e: BudgetEntry, c: BudgetContract) { return e.hourly_rate_cents == null ? null : Math.round(entryMinutes(e,c.time_basis)*e.hourly_rate_cents/60); }
 // Future work uses the configured client sale rate. Recorded work always uses its snapshot.
 export function clientProjectRate(db: DatabaseSync, clientId: string, kind: 'remote'|'onsite') {
@@ -210,7 +210,7 @@ export function mutateBudget(db: DatabaseSync, actor: Member, body: Record<strin
   if(old) db.prepare('UPDATE budget_projects SET name=?,status=?,start_date=?,end_date=?,goal_cents=?,opening_cents=?,forecast_mode=?,estimate_cents=?,baseline_cents=?,reviewed_at=?,version=version+1,updated_at=? WHERE id=?').run(name,status,start,end,goal,opening,mode,estimate,baseline,now,now,id);
   else db.prepare('INSERT INTO budget_projects(id,contract_id,name,status,start_date,end_date,goal_cents,opening_cents,forecast_mode,estimate_cents,baseline_cents,reviewed_at,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)').run(id,contract,name,status,start,end,goal,opening,mode,estimate,baseline,now,now,now);
   db.prepare('UPDATE budget_projects SET opening_source=? WHERE id=?').run(openingSource,id);
-  const baselineMinutes=(db.prepare('SELECT start,end FROM entries WHERE project_id=? AND date>=? AND date<=?').all(id,c.opening_date,today<c.end_date?today:c.end_date) as BudgetEntry[]).reduce((n,e)=>n+entryMinutes(e,c.time_basis),0);
+  const baselineMinutes=(db.prepare('SELECT start,end,people_count FROM entries WHERE project_id=? AND date>=? AND date<=?').all(id,c.opening_date,today<c.end_date?today:c.end_date) as BudgetEntry[]).reduce((n,e)=>n+entryMinutes(e,c.time_basis),0);
   db.prepare('UPDATE budget_projects SET goal_basis=?,goal_minutes=?,estimate_source=?,estimate_minutes=?,baseline_minutes=?,rate_kind=? WHERE id=?').run(goalBasis,goalMinutes,source,estimateMinutes,baselineMinutes,rateKind,id);
   audit(db,me.id,'project',id,old,{...body,id,opening:opening==null?null:(opening/100).toFixed(2),opening_source:openingSource,baseline_cents:baseline},now);return {ok:true,id};
  }
@@ -229,7 +229,7 @@ export function mutateBudget(db: DatabaseSync, actor: Member, body: Record<strin
   const quotaRate=clientProjectRate(db,p.client_id,p.rate_kind),quotaAmount=body.goal_unit==='amount'?money(body.goal_amount):null;
   if(quotaAmount!=null&&quotaAmount>0&&(quotaRate==null||quotaRate<=0)) throw new BudgetError('Renseignez le tarif client pour convertir ce budget en heures.');
   const goal=body.goal_unit==='amount'?minutes(quotaAmount==null?null:quotaAmount===0?0:Math.floor(quotaAmount*60/quotaRate!)):minutes(body.goal_minutes),estimate=minutes(body.estimate_minutes);
-  const rows=db.prepare('SELECT start,end FROM entries WHERE project_id=? AND member_id=? AND date<=?').all(project,member,today) as {start:number;end:number}[];
+  const rows=db.prepare('SELECT start,end,people_count FROM entries WHERE project_id=? AND member_id=? AND date<=?').all(project,member,today) as {start:number;end:number;people_count?:number}[];
   const baseline=rows.reduce((n,e)=>n+entryMinutes(e,p.time_basis),0);
   db.prepare(`INSERT INTO budget_assignments(project_id,member_id,goal_minutes,estimate_minutes,baseline_minutes,share_team,reviewed_at) VALUES(?,?,?,?,?,?,?) ON CONFLICT(project_id,member_id) DO UPDATE SET goal_minutes=excluded.goal_minutes,estimate_minutes=excluded.estimate_minutes,baseline_minutes=excluded.baseline_minutes,share_team=excluded.share_team,reviewed_at=excluded.reviewed_at,version=budget_assignments.version+1`).run(project,member,goal,estimate,baseline,Number(body.share_team),now);
   audit(db,me.id,'assignment',project+':'+member,old,body,now);return {ok:true};

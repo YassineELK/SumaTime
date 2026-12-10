@@ -6,6 +6,7 @@ export function visibleEntry(row: Entry & { color?: string | null }, role: Membe
   if (role === 'admin') return row;
   return {
     project_name: row.project_name??null, contract_id: row.contract_id ?? null, project_id: row.project_id ?? null, work_kind: row.work_kind ?? 'unclassified',
+    people_count: row.people_count??1, member_kind:row.member_kind??'person',
     id: row.id, member_id: row.member_id, client_id: row.client_id,
     client: row.client, member: row.member, ticket: row.ticket, ticket_title: row.ticket_title ?? null,
     ticket_source: row.ticket_source, glpi_ticket_id: row.glpi_ticket_id,

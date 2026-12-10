@@ -9,7 +9,7 @@ test('provider allowlist drops sale values and unknown internal commercial field
 });
 test('supplier remuneration rounds each entry, adds counted travel once, never uses sale rates', () => {
  const rows=[entry('b',{start:600,end:615,travel_counted:0,on_site:1}),entry('a',{travel_counted:1,travel_cents:2000,on_site:1})];
- const table=partnerStatement(rows,'Alice');assert.equal(table[0].length,17);assert.equal(table[1][14],'50,00');assert.equal(table[1][15],'25,00');assert.equal(table[1][16],'45,00');assert.equal(table[2][15],'12,50');assert.equal(table.at(-1)[15],'37,50');assert.equal(table.at(-1)[16],'57,50');assert.equal(JSON.stringify(table).includes('98765'),false);
+ const table=partnerStatement(rows,'Alice');assert.equal(table[0].length,18);assert.equal(table[1][14],'50,00');assert.equal(table[1][15],'25,00');assert.equal(table[1][16],'45,00');assert.equal(table[2][15],'12,50');assert.equal(table.at(-1)[15],'37,50');assert.equal(table.at(-1)[16],'57,50');assert.equal(JSON.stringify(table).includes('98765'),false);
 });
 test('missing remuneration is explicit and never inferred from client prices or treated as zero', () => {
  const table=partnerStatement([entry('a',{provider_rate_cents:null})],'Alice');assert.match(table[1][13],/Tarif prestataire non renseigné/);assert.equal(table[1][14],'');assert.equal(table[1][15],'');assert.equal(table.at(-1)[15],'');assert.equal(table.at(-1)[16],'');assert.match(table.at(-1)[13],/1 tarif/);

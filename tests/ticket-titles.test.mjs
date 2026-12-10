@@ -5,7 +5,7 @@ import {ticketTitleLabel,historicalTicketId} from '../lib/ticket-title.ts';
 import {csv} from '../lib/business.ts';
 const entry={id:'e',member:'Secret provider',member_id:'secret-id',client:'Client',client_id:'client',ticket:'GLPI-1141',ticket_source:'glpi',glpi_ticket_id:1141,ticket_title:'Connexion RDP — échec',date:'2026-10-21',start:540,end:556,on_site:0,description:'PRIVATE NOTE',hourly_rate_cents:98765,provider_rate_cents:5000,travel_cents:2000,travel_counted:1,billed:0,version:1};
 test('client statement includes ticket title and per-entry rounded duration, excludes commercial and provider data',()=>{
- const table=clientStatement([entry]);assert.equal(table[0].length,7);assert.deepEqual(table[1],['2026-10-21','09:00','09:16','0,50','À distance','GLPI-1141','Connexion RDP — échec']);const value=csv(table);assert.doesNotMatch(value,/Secret provider|secret-id|PRIVATE NOTE|98765|5000|2000/);
+ const table=clientStatement([entry]);assert.equal(table[0].length,8);assert.deepEqual(table[1],['2026-10-21','09:00','09:16','0,50','À distance','GLPI-1141','Connexion RDP — échec',1]);const value=csv(table);assert.doesNotMatch(value,/Secret provider|secret-id|PRIVATE NOTE|98765|5000|2000/);
 });
 test('CSV protects formulas and quotes in GLPI titles and sorts chronologically',()=>{
  const table=clientStatement([{...entry,ticket_title:'=HYPERLINK("x")',start:600,end:615},entry]);assert.equal(table[1][1],'09:00');assert.match(csv(table),/\'=HYPERLINK/);assert.match(csv(table),/""x""/);
