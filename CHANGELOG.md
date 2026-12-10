@@ -1,5 +1,12 @@
 # Versions de Sumatoni Time
 
+## 0.5.0 — 10 décembre 2026
+
+- Version de livraison regroupant les itérations budgets et projets validées : estimations en heures ou euros, tarifs clients existants, consommé historique et prévision incluant le travail restant.
+- Vue prestataire en heures, protection des montants commerciaux, reprise simplifiée des nouveaux projets et signalement des prestations avant le début prévu.
+- Plafond contractuel comme seuil de dépassement, libellés de prévision clarifiés, noms CSV par client, décimales adaptées au tableur et répartition sur site/à distance.
+- Migration additive ; les prestations, comptes, tarifs historiques et accès existants sont conservés. Les jeux de recette ne font pas partie du paquet applicatif.
+
 ## 0.5.0-dev.4 — 10 décembre 2026
 
 - Création simplifiée d’un projet démarrant après la reprise du contrat : historique initial à zéro, sans champ de reprise à saisir. Le serveur applique la même règle.
