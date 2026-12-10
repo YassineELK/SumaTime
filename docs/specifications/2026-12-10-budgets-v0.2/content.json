@@ -1,0 +1,146 @@
+{
+  "version": "0.2",
+  "date": "10 décembre 2026",
+  "title": "SumaTime - Cahier des charges budgets et projets",
+  "pages": [
+    {
+      "title": "Voir où l’on en est.\nSavoir où l’on va.",
+      "cover": true,
+      "blocks": [
+        {"type":"subtitle","text":"Contrats, projets et suivi du prestataire"},
+        {"type":"p","text":"Proposition fonctionnelle à valider avant tout développement. Ajouter à SumaTime un pilotage visuel des enveloppes clients, des projets prévus et du travail réalisé, avec une vue simple en heures pour le prestataire."},
+        {"type":"h","text":"Le cas de référence ARRG"},
+        {"type":"table","headers":["Donnée confirmée","Règle de cadrage"],"rows":[
+          ["Une enveloppe unique sur quatre ans","Support et projets inclus. Aucun plafond annuel imposé."],
+          ["Estimation de 25 000 €/an","Repère de gestion de 100 000 € sur quatre ans, distinct du plafond contractuel."],
+          ["Plafond absolu annoncé\n~143 000 €","Montant provisoire ; le propriétaire saisira le montant exact dans l’outil."],
+          ["Périodes et montants configurables","Dates libres, durées et repères personnalisés. Le fonctionnement n’est pas limité au cas ARRG."]
+        ]},
+        {"type":"h","text":"Ce que la version 0.2 ajoute"},
+        {"type":"p","text":"Les trois commentaires du PDF v0.1 sont intégrés : impact visible des projets planifiés sur le budget futur ; actualisation automatique depuis les prestations ; projets propres à SumaTime et rattachement après coup, y compris en lot. Deux vues projet sont ajoutées : pilotage financier et suivi du prestataire en heures."},
+        {"type":"h","text":"Un périmètre volontairement simple"},
+        {"type":"p","text":"Trois niveaux de lecture : contrat → projet → contribution du prestataire. Des cartes lisibles, un graphique et des détails accessibles au clic. Les modifications courtes s’ouvrent dans une fenêtre superposée, en conservant le contexte."},
+        {"type":"p","text":"SumaTime gère ses projets et leurs prestations. Les tickets GLPI restent des références ; aucune gestion de projets GLPI n’est nécessaire. Gantt, dépendances de tâches, comptabilité, planification des équipes et courriels automatiques restent hors de cette première version."},
+        {"type":"caption","text":"Statut : cahier des charges révisé, soumis à validation. Cette étape porte uniquement sur les documents ; le développement et le déploiement feront l’objet d’étapes ultérieures."}
+      ]
+    },
+    {
+      "title": "Contrat : réalisé, projets prévus et marge future",
+      "blocks": [
+        {"type":"p","text":"Au premier regard : plafond, consommé, restant aujourd’hui et prévision à l’échéance. Une seconde lecture montre ce qui reste après le support futur et les projets planifiés, avec leur contribution respective."},
+        {"type":"mock","name":"contract"},
+        {"type":"caption","text":"Maquette de principe. Seuls les repères ARRG ont été déclarés ; consommation, projets, calendrier écoulé et prévision sont fictifs. Le plafond de 143 000 € reste à confirmer."},
+        {"type":"h","text":"Voir l’effet d’un projet avant qu’il démarre"},
+        {"type":"p","text":"Une liste courte présente les projets prévus ou en cours : nom, période envisagée, réalisé, reste prévu et impact sur le contrat. Ajouter un projet prévu augmente immédiatement la prévision et diminue la marge future. Une prestation réalisée augmente le consommé et fait évoluer son reste à faire ; le tableau se recalcule sans bouton de rafraîchissement métier."},
+        {"type":"p","text":"Le contrat distingue « Restant aujourd’hui » et « Marge à l’échéance ». Dans l’exemple : 143 k€ - 45 k€ = 98 k€ aujourd’hui ; après 40 k€ de support futur et 30 k€ de projets restants, la marge prévue n’est plus que de 28 k€. L’objectif de gestion de 100 k€ serait dépassé de 15 k€."},
+        {"type":"h","text":"Une navigation courte, sur PC et téléphone"},
+        {"type":"p","text":"Cliquer sur un projet ouvre sa vue détaillée. Actions : « Voir les prestations », « Réviser les estimations » et « Paramètres ». L’actualisation depuis les prestations est automatique ; la révision concerne les hypothèses futures. Les cartes s’empilent sur mobile, sans information essentielle au survol ni code couleur seul."}
+      ]
+    },
+    {
+      "title": "Projet : un tableau de bord de pilotage",
+      "blocks": [
+        {"type":"p","text":"Chaque projet SumaTime appartient à un client et à un contrat. Sa vue reprend la lecture du contrat, à l’échelle du projet : prévu, réalisé, reste à faire, total prévu à la fin et écart à l’objectif. Les personnes autorisées voient les euros et les heures utiles à l’analyse."},
+        {"type":"mock","name":"project"},
+        {"type":"caption","text":"Projet, dates et chiffres entièrement fictifs. Le budget projet est une allocation au sein du contrat ; il ne s’ajoute pas au plafond de ce contrat."},
+        {"type":"h","text":"Une fiche projet courte"},
+        {"type":"p","text":"Nom, client, contrat, état (prévu / en cours / terminé / annulé), période envisagée facultative, responsable, objectif financier et estimation du travail restant. Les prestataires affectés peuvent recevoir chacun un objectif d’heures distinct. Les dates, allocations et estimations restent modifiables avec historique."},
+        {"type":"h","text":"Comprendre la contribution au contrat"},
+        {"type":"p","text":"Le détail montre les prestations et tickets associés, la consommation initiale éventuelle et le travail à venir. Une prestation ne consomme le contrat qu’une seule fois, même si elle apparaît dans la vue contrat, la vue projet et la vue du prestataire."},
+        {"type":"p","text":"Un projet prévu sans prestation compte déjà dans la prévision du contrat. Un projet annulé ne conserve que son réalisé. Un projet terminé conserve sa consommation, avec un reste à faire confirmé à zéro. La fin de la période prévue n’entraîne aucune clôture automatique du projet."}
+      ]
+    },
+    {
+      "title": "Prestataire : savoir où il en est, en heures",
+      "blocks": [
+        {"type":"p","text":"Depuis « Mes projets », le prestataire retrouve les projets auxquels il est affecté. Sa vue affiche un objectif d’heures explicite, ses heures réalisées, son reste à faire estimé et le total prévu de sa contribution. Aucun montant ni tarif commercial client n’est affiché."},
+        {"type":"mock","name":"provider"},
+        {"type":"caption","text":"Exemple fictif d’une contribution individuelle. Les 40 h sont un objectif défini par le responsable ; elles ne sont pas déduites d’un budget client ou d’un tarif de vente."},
+        {"type":"h","text":"Un retour utile sur son travail"},
+        {"type":"p","text":"Le prestataire peut consulter ses prestations et tickets liés au projet, enregistrer une prestation et signaler un risque. Proposition à valider : il peut réviser son propre reste à faire en heures avec un commentaire ; cette révision est tracée et signalée au responsable. Il ne modifie ni son objectif initial, ni le budget du projet, ni les estimations des autres intervenants."},
+        {"type":"h","text":"Un projet partagé, avec une visibilité maîtrisée"},
+        {"type":"p","text":"Par défaut, le prestataire voit sa contribution. L’administrateur peut autoriser, projet par projet, une synthèse globale en heures : objectif, réalisé et prévision de l’équipe, sans détail nominatif des autres prestataires. Les droits actuels sur les prestations restent applicables."},
+        {"type":"p","text":"La barre mesure la consommation de l’objectif d’heures, pas un pourcentage de travail terminé. Un objectif absent ou un reste à faire inconnu est signalé, sans valeur zéro implicite. Les heures réelles et facturables sont identifiées ; la base retenue pour l’objectif doit être cohérente avec celle du réalisé."}
+      ]
+    },
+    {
+      "title": "Configurer et rattacher sans travail répétitif",
+      "blocks": [
+        {"type":"h","text":"Le propriétaire configure les périodes"},
+        {"type":"p","text":"Dates libres de début et de fin, plafond exact, repère global et périodes annuelles, par anniversaire du contrat ou personnalisées. Une estimation annuelle peut être répétée après aperçu du total. Les périodes ne se chevauchent pas ; les trous sont signalés. Aucun montant ARRG, durée de quatre ans ou plafond annuel n’est imposé par le logiciel."},
+        {"type":"h","text":"Le contrat du client est proposé automatiquement"},
+        {"type":"p","text":"Pour la première version, un client possède un contrat applicable par date : les prestations du client lui sont rattachées automatiquement. En cas d’absence ou d’ambiguïté, elles restent visibles « À rattacher » avec un choix explicite. Le rattachement se fait sur l’identifiant du client, sans dépendre du titre du ticket GLPI."},
+        {"type":"h","text":"Rattachement après coup et en lot"},
+        {"type":"p","text":"Dans Prestations, filtrer par client, période, ticket ou absence de rattachement ; sélectionner une ou plusieurs lignes puis « Rattacher au contrat / projet ». L’aperçu annonce le nombre de prestations, les heures et la destination. Il distingue la sélection visible d’une éventuelle sélection de tous les résultats."},
+        {"type":"p","text":"Le système vérifie le client, le contrat, la période et les droits. Les lignes incompatibles sont expliquées avant confirmation ; aucun transfert silencieux. Le numéro de ticket, les horaires et l’état de facturation sont conservés. Une ligne facturée respecte les verrouillages existants ; un reclassement éventuel doit être autorisé et tracé, sans rouvrir ni modifier la facture."},
+        {"type":"h","text":"Projet SumaTime et ticket GLPI restent distincts"},
+        {"type":"p","text":"Une prestation a au plus un projet et un contrat. À la saisie, « Support » est proposé, visible et modifiable ; choisir « Projet » affiche les projets du client. Plusieurs tickets peuvent alimenter un même projet ; les prestations d’un ticket peuvent être classées différemment. Une association ticket / projet connue peut suggérer le choix, sans reclasser automatiquement le passé."},
+        {"type":"h","text":"Reprendre l’historique sans doubler le consommé"},
+        {"type":"p","text":"Prévoir une date de reprise et une consommation antérieure arrêtée à sa veille. Seules les prestations à compter de la date de reprise ajoutent de la consommation à ce solde. Reclasser une ancienne prestation déjà incluse dans le solde ne doit pas l’ajouter de nouveau. La ventilation entre projets peut rester partielle si le détail historique manque ; elle l’indique clairement."},
+        {"type":"p","text":"Le support et les prestations à classer restent visibles. Les prestations anciennes ne deviennent pas du support par défaut. Un historique inconnu produit un état incomplet, jamais un budget supposé disponible."}
+      ]
+    },
+    {
+      "title": "Calculs automatiques, hypothèses explicites",
+      "blocks": [
+        {"type":"table","headers":["Indicateur","Règle attendue"],"rows":[
+          ["Consommé du contrat","Solde de reprise + prestations éligibles depuis la reprise. Support, projets et à classer sont comptés une seule fois."],
+          ["Restant aujourd’hui","Plafond global - consommé."],
+          ["Prévision à l’échéance","Consommé + support futur estimé + somme des restes à faire des projets inclus."],
+          ["Marge future","Plafond - prévision. Afficher séparément l’écart au repère de gestion."],
+          ["Prévision du projet / de la contribution","Réalisé + reste à faire, sur une unité et un périmètre identiques."]
+        ]},
+        {"type":"h","text":"Le réalisé remplace la part de prévision correspondante"},
+        {"type":"p","text":"À chaque création, correction, suppression ou changement de rattachement d’une prestation autorisé, recalculer les vues concernées. Après confirmation d’enregistrement, afficher les nouveaux totaux sans action manuelle ; un échec ne doit pas afficher des valeurs présentées comme à jour. La date de calcul et celle de la dernière révision restent visibles."},
+        {"type":"p","text":"Exemple en euros : projet prévu à 10 000 €, puis 2 000 € réalisés → 2 000 € consommés + 8 000 € à venir = 10 000 € prévus au total, et non 12 000 €. En heures : objectif 40 h, dont 16 h réalisées → 24 h restantes par défaut. Une nouvelle estimation de 30 h restantes donne une prévision de 46 h, soit un risque de +6 h."},
+        {"type":"p","text":"Une révision fixe le reste à faire à une date et à un niveau de réalisé. Les prestations suivantes ajustent ce reste du seul écart de réalisé sur la même base. Reclasser ou corriger des prestations recalcule les écarts concernés, avec trace et signal si une estimation doit être revue. Épuiser une estimation ne clôture pas le projet : afficher « Estimation à revoir » tant que sa fin n’est pas confirmée."},
+        {"type":"h","text":"Support et projets n’utilisent pas la même prévision"},
+        {"type":"p","text":"Support : moyenne des trois derniers mois complets proposée comme hypothèse initiale, projetée sur la durée restante et ajustable. Projets : reste à faire explicite, y compris les projets prévus non commencés. Leur période envisagée positionne l’impact sur la courbe ; sans dates, l’impact total reste inclus mais son calendrier est signalé comme incomplet."},
+        {"type":"p","text":"Les heures restantes sont valorisées selon la règle du contrat, à définir : base réelle ou facturable, tarifs et frais inclus. Une révision en heures actualise sa valorisation future ; si la règle manque, signaler une prévision financière incomplète. Le coût prestataire ne devient pas automatiquement la consommation client. Les tarifs sont historisés ; facturé et non facturé consomment tous deux le budget réalisé. Une estimation collective ne s’ajoute pas aux contributions individuelles déjà incluses."}
+      ]
+    },
+    {
+      "title": "Alertes compréhensibles et droits précis",
+      "blocks": [
+        {"type":"h","text":"Des alertes qui disent ce qu’il faut vérifier"},
+        {"type":"table","headers":["État","Lecture attendue"],"rows":[
+          ["Dans la trajectoire","Prévision sous le repère et sous le plafond, données complètes et à jour."],
+          ["Vigilance","Repère de gestion ou objectif d’heures menacé ; estimation ancienne ou incomplète à revoir."],
+          ["Dépassement prévu","Prévision au-dessus du plafond financier ou de l’objectif d’heures applicable ; afficher l’écart."],
+          ["Déjà dépassé","Le réalisé dépasse déjà l’objectif ; ne pas masquer ce fait derrière une estimation future."]
+        ]},
+        {"type":"p","text":"Afficher la raison, l’écart et une action : voir les prestations, réviser le reste à faire ou vérifier le rattachement. Pour ARRG, 115 k€ prévus dépassent le repère de 100 k€ mais restent sous le plafond provisoire de 143 k€. L’écran distingue ces deux situations. Consommer 80 % du budget ne suffit pas à qualifier le risque sans tenir compte de la période."},
+        {"type":"h","text":"Droits proposés pour validation"},
+        {"type":"table","headers":["Profil / périmètre","Accès"],"rows":[
+          ["Administrateur / pilotage autorisé","Contrats, budgets, projets, estimations financières, affectations et historiques selon ses droits."],
+          ["Prestataire affecté au projet","Sa contribution en heures, ses prestations et tickets. Révision de son reste à faire proposée avec trace ; aucun changement d’objectif."],
+          ["Synthèse d’équipe autorisée","Totaux du projet en heures uniquement, sans montants ni détail nominatif des autres prestataires."],
+          ["Prestataire hors projet","Aucune vue projet ; le rattachement ne doit pas élargir ses droits sur les prestations d’autrui."]
+        ]},
+        {"type":"p","text":"Les budgets client, tarifs de vente, marges et conventions commerciales restent réservés au pilotage. L’objectif d’heures communiqué au prestataire est saisi explicitement. Les restrictions portent sur le serveur, les données de graphiques, les exports et les détails de calcul ; elles ne reposent pas sur des blocs simplement masqués."},
+        {"type":"h","text":"Conserver la confiance dans les données"},
+        {"type":"p","text":"Toute révision de plafond, objectif, estimation ou rattachement garde date, auteur et ancienne valeur. Des données absentes ou un calcul en erreur produisent un état incomplet ou indisponible. Les premières alertes sont affichées dans l’application ; leurs seuils et délais de révision restent à convenir."}
+      ]
+    },
+    {
+      "title": "Recette et validation avant développement",
+      "blocks": [
+        {"type":"table","headers":["Cas d’acceptation","Résultat à vérifier"],"rows":[
+          ["Lecture immédiate","Contrat et projet compréhensibles sur PC et mobile ; consommé, restant et risque repérables en quelques secondes."],
+          ["Impact d’un projet prévu","Avec 45 k€ réalisés, 40 k€ de support futur et 30 k€ de projets restants : prévision 115 k€, marge au plafond de 143 k€ = 28 k€. Ajouter 5 k€ donne 120 k€ et 23 k€ de marge. À 150 k€ prévus, dépassement du plafond de 7 k€."],
+          ["Actualisation sans double compte","Projet estimé à 10 k€ puis 2 k€ réalisés : 2 k€ + 8 k€ à venir, total 10 k€. Correction, suppression et reclassement se répercutent une seule fois."],
+          ["Vue du prestataire","Objectif 40 h, réalisé 16 h : reste 24 h. Réviser le reste à 30 h donne une prévision de 46 h et un écart de +6 h. Aucun euro client n’est accessible."],
+          ["Estimation épuisée","Objectif 40 h entièrement consommé mais projet toujours en cours : demander une révision du reste à faire, sans clôture automatique ni prévision présentée comme fiable."],
+          ["Actions en lot","Rattacher plusieurs prestations après coup conserve tickets, horaires et état de facturation ; aperçu clair, incompatibilités expliquées et historique vérifiable."],
+          ["Périodes et reprise","Contrat de 18 mois, dates libres, périodes personnalisées. Solde 30 avant reprise + 10 depuis reprise = 40 ; reclasser l’historique ne double pas le solde."],
+          ["Droits et fiabilité","Test par API et export : aucune convention client au prestataire. Pas d’accès hors affectation ni d’état rassurant si données ou estimations manquent."]
+        ]},
+        {"type":"h","text":"Points à préciser pour utiliser les vraies données"},
+        {"type":"p","text":"Montant exact et dates du contrat ARRG ; valorisation financière du temps, des déplacements et des projets ; consommation de reprise ; base d’heures des objectifs prestataires. Confirmer aussi la révision du reste à faire par le prestataire et les droits de synthèse d’équipe, puis les seuils de vigilance et de péremption des estimations."},
+        {"type":"h","text":"Passage à l’étape suivante"},
+        {"type":"p","text":"1. Le propriétaire valide cette version 0.2 et les règles restant proposées.\n2. Après validation, développer par petites itérations dans l’environnement de développement : contrat et rattachement, puis prévision et vues projet.\n3. Vérifier les scénarios ci-dessus avec des données autorisées, puis décider séparément de la mise en production."},
+        {"type":"caption","text":"Cette version intègre les commentaires du PDF v0.1 et la demande de vue projet pour le prestataire. Les exemples sont fictifs. Le document reste soumis à validation ; aucune autorisation de développement ou de déploiement n’est déduite de sa mise à jour."}
+      ]
+    }
+  ]
+}

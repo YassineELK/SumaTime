@@ -1,0 +1,14 @@
+[
+  {
+    "page": 2,
+    "comment": "pour le visuel on est dans la bonne direction mais je voudrais aussi qu'on puisse voir avec les projets planifies comment cela influe nos estimation sur le budget restant"
+  },
+  {
+    "page": 2,
+    "comment": "je m'attends a une maj automatisé quand les prestations sont realisées"
+  },
+  {
+    "page": 3,
+    "comment": "on devrait facilement pouvoir rattacher meme aposteriori une prestation (qui est lui-meme rattaché a une nr de ticket) a un contrat. meme en bulk action. dans un premier temps. le tickets pour un client ben sera forcémént rattaché au contrat du client.\r\rsumatime doit lui-meme avoir ses projets auquels des presations sont rattachées."
+  }
+]
