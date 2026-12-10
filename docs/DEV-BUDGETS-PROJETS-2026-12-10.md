@@ -52,3 +52,13 @@ L'API prestataire utilise une projection explicite de champs autorisés ; aucun 
 - Recette visuelle sur données fictives : vue contrat et révision financière projet sur PC ; vue prestataire et révision du reste à faire sur téléphone (390 × 844) ; formulaire prérempli depuis le projet. Un défaut de signalement du repère de gestion a été détecté puis corrigé et couvert par tests.
 
 La mise à disposition en prévisualisation nécessite une sauvegarde de sa base avant migration et une comparaison de toutes les colonnes/tables historiques après migration. La production nécessitera une validation et une procédure de sauvegarde/déploiement distinctes.
+
+## Prévisualisation mise à disposition le 10 décembre 2026
+
+URL : http://192.168.10.131:5174. Version `0.5.0-dev.1`, code `5dbb41015948b3c7b342633689a45af35e49b677`, build `nWLtEjWl_fN7MTMwDpT_y`.
+
+Sauvegarde privée avant migration : `/var/backups/sumatime-preview/budgets-20261210T145556Z` (base SQLite, environnement et manifestes de vérification). Les 21 tables historiques ont été comparées sur toutes leurs colonnes d'origine après la migration additive : aucune valeur historique modifiée. Les 2 membres, 2 clients et 8 prestations de développement sont conservés ; aucun contrat ni projet réel ou de démonstration n'a été ajouté à cette base. Intégrité SQLite et clés étrangères conformes ; ressources publiques et refus API non authentifié vérifiés après redémarrage.
+
+Le service continue d'utiliser son fichier d'environnement et sa base privés existants. Ancienne version conservée : `/opt/sumatime-preview/releases/v0.4.7-dev.1-export-e8bfc484`. Aucune copie de base de production, aucun changement de compte, de session existante ou de configuration GLPI/Entra dans l'environnement utilisateur.
+
+Les recettes Entra simulées sont également validées : 369 vérifications API, 23 en mode affectation sans création automatique, 311 de provisionnement/contrôle de session, et deux séries de 15 pour les changements de mode d'accès. Aucun appel de recette vers Microsoft réel.
